@@ -1,0 +1,8 @@
+menu "RA-02 SX1278 LoRa"
+config HOME_LORA_RA02
+    bool "Compile SX1278 RA-02 hardware driver"
+    default y
+    help
+        Builds RadioLib 7.8.1 and ESP-IDF SPI HAL. Pins remain explicitly unset.
+        Does not enable any insecure LoRa diagnostic traffic.
+endmenu
