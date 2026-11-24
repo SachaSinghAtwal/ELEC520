@@ -1,0 +1,22 @@
+{
+  "target": "N01",
+  "board_model": "ESP32-C6 Super Mini #6",
+  "board_revision": null,
+  "verified": false,
+  "hardware_enable": false,
+  "pins": {
+    "status_led": null,
+    "user_led": null,
+    "button": null,
+    "optional_lora_bus_and_control": null
+  },
+  "candidate_v5_reference_only_unverified": {
+    "status_led": "GPIO8 (if fitted on exact C6 SuperMini PCB)",
+    "button": "GPIO0",
+    "user_led": "GPIO2 (current-limited driver)",
+    "optional_lora": "GPIO23/22/21/14/20/18/19"
+  },
+  "camera_model": "not_applicable",
+  "psram_bytes": "verify_if_present"
+}
+

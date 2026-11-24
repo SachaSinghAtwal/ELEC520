@@ -1,0 +1,20 @@
+# Build outputs
+build/
+build-*/
+build-host/
+
+# Provisioned secrets and local non-committed device configs (NO SECRETS IN GIT)
+secrets_local/
+COMMS/config/local/
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+~$*
+

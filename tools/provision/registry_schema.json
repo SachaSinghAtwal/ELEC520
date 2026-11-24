@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ELEC520 Fleet Registry & Provisioning Manifest Schema (M27)",
+  "type": "object",
+  "required": ["schema_version", "registry_revision", "authority_node", "nodes", "edges", "acls"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "registry_revision": { "type": "integer", "minimum": 1 },
+    "authority_node": { "type": "integer", "minimum": 1, "maximum": 65534 },
+    "config_hash": { "type": "string", "minLength": 16 },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["name", "node_id", "role", "identity_kind", "approved", "fingerprint_sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 2, "maxLength": 16 },
+          "node_id": { "type": "integer", "minimum": 1, "maximum": 65534 },
+          "role": {
+            "type": "string",
+            "enum": ["authority", "backup_ui", "panel_bridge", "bridge", "zone_owner", "sensor_alarm", "relay", "onboarding", "camera"]
+          },
+          "identity_kind": { "type": "string", "enum": ["endpoint", "lan_camera", "provider_or_client"] },
+          "approved": { "type": "boolean" },
+          "revoked": { "type": "boolean" },
+          "room_id": { "type": "string", "maxLength": 32 },
+          "fingerprint_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["node_a", "node_b", "espnow_link", "psk_ref"],
+        "additionalProperties": false,
+        "properties": {
+          "node_a": { "type": "integer", "minimum": 1, "maximum": 65534 },
+          "node_b": { "type": "integer", "minimum": 1, "maximum": 65534 },
+          "espnow_link": { "type": "boolean" },
+          "psk_ref": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "acls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["peer", "resource_id", "actions"],
+        "additionalProperties": false,
+        "properties": {
+          "peer": { "type": "integer", "minimum": 1, "maximum": 65534 },
+          "resource_id": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+          "actions": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["SET", "STOP", "ARM", "DISARM", "SET_THRESHOLD"] }
+          }
+        }
+      }
+    }
+  }
+}
+
