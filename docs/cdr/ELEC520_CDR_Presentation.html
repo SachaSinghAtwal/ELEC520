@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELEC520 Week 8 CDR — Distributed Smart Home Architecture</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --bg2: #0f172a;
+    --card: #111c30;
+    --card-hi: #16243d;
+    --border: #233554;
+    --text: #f8fafc;
+    --body: #cbd5e1;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --m1: #38bdf8;
+    --m2: #10b981;
+    --m3: #f59e0b;
+    --m4: #fb7185;
+    --m5: #a78bfa;
+    --danger: #f43f5e;
+    --ok-bg: #064e3b;
+    --warn-bg: #451a03;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #060a14;
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .deck {
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slide {
+    display: none;
+    width: min(100vw, 177.78vh);
+    height: min(100vh, 56.25vw);
+    background: var(--bg);
+    position: relative;
+    padding: 1.6% 3.4% 2.6% 3.4%;
+    border: 1px solid #1e293b;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .slide.active { display: flex; }
+  .slide::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    background: linear-gradient(90deg, var(--m1), var(--m2), var(--m3), var(--m4), var(--m5));
+  }
+  .hdr {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;
+  }
+  .kicker {
+    font-size: clamp(9px, 0.75vw, 12px); font-weight: 700; letter-spacing: 1.4px;
+    color: var(--m1); text-transform: uppercase;
+  }
+  h1 { font-size: clamp(20px, 2.2vw, 34px); line-height: 1.15; font-weight: 700; margin-top: 2px; }
+  h2 { font-size: clamp(16px, 1.55vw, 24px); line-height: 1.15; font-weight: 700; margin-top: 2px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .badge {
+    font-size: clamp(8.5px, 0.68vw, 11px); font-weight: 700;
+    padding: 3px 9px; border-radius: 5px;
+    background: var(--card); border: 1px solid var(--border); white-space: nowrap;
+  }
+  .badge.time { font-family: Consolas, monospace; color: var(--body); background: var(--card-hi); }
+  .main { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .row { display: flex; gap: 12px; flex: 1; min-height: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1; min-height: 0; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 13px; display: flex; flex-direction: column; position: relative; min-height: 0;
+  }
+  .card.hi { background: var(--card-hi); }
+  .card::before {
+    content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 3px;
+    background: var(--accent, var(--border)); border-radius: 2px;
+  }
+  .card-title {
+    font-size: clamp(11px, 0.95vw, 15px); font-weight: 700; color: var(--text);
+    margin: 4px 0 6px 0;
+  }
+  ul { padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+  li { font-size: clamp(9.5px, 0.8vw, 12.5px); line-height: 1.32; color: var(--body); }
+  li strong { color: var(--text); }
+  .mono { font-family: Consolas, monospace; font-size: clamp(8.5px, 0.72vw, 11px); }
+  .banner {
+    background: var(--card-hi); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 12px; text-align: center; font-size: clamp(9px, 0.78vw, 12px);
+    font-weight: 600; color: var(--m1);
+  }
+  .banner.ok { background: var(--ok-bg); border-color: var(--m2); color: var(--text); }
+  table { width: 100%; border-collapse: collapse; flex: 1; }
+  th, td {
+    border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: middle;
+    font-size: clamp(8.5px, 0.72vw, 11.2px); line-height: 1.28; color: var(--body);
+  }
+  th { background: var(--card-hi); color: var(--text); font-weight: 700; }
+  tr:nth-child(even) td { background: rgba(22, 36, 61, 0.45); }
+  .ftr {
+    margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; font-size: clamp(8px, 0.65vw, 10px); color: var(--dim);
+  }
+  .controls {
+    position: fixed; bottom: 10px; right: 14px; z-index: 50;
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(15, 23, 42, 0.92); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 8px; backdrop-filter: blur(8px);
+    font-size: 12px; color: var(--body);
+  }
+  .controls button {
+    background: var(--card-hi); color: var(--text); border: 1px solid var(--border);
+    padding: 4px 8px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 600;
+  }
+  .controls button:hover { border-color: var(--m1); color: var(--m1); }
+  .timer { font-family: Consolas, monospace; font-weight: 700; min-width: 48px; text-align: center; color: var(--m2); }
+  .timer.warn { color: var(--m3); }
+  .timer.over { color: var(--danger); }
+  .notes-drawer {
+    position: fixed; left: 16px; right: 16px; bottom: 54px; z-index: 45;
+    background: rgba(11, 18, 32, 0.96); border: 1px solid var(--m1);
+    border-radius: 8px; padding: 12px 16px; display: none;
+    max-height: 28vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(0,0,0,0.8);
+  }
+  .notes-drawer.open { display: block; }
+  .notes-drawer h4 { color: var(--m1); font-size: 12px; margin-bottom: 4px; text-transform: uppercase; }
+  .notes-drawer p { color: var(--body); font-size: 13px; line-height: 1.45; }
+  .pill { display: inline-block; padding: 2px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 0.88em; font-weight: 700; }
+  .pill.pass { background: var(--ok-bg); color: var(--m2); border: 1px solid var(--m2); }
+  .pill.notrun { background: var(--warn-bg); color: var(--m3); border: 1px solid var(--m3); }
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    html, body { background: var(--bg); overflow: visible; height: auto; }
+    .deck { display: block; width: auto; height: auto; }
+    .slide { display: flex !important; width: 13.333in; height: 7.5in; page-break-after: always; box-shadow: none; border: none; }
+    .controls, .notes-drawer { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- SLIDE 1: TITLE -->
+<section class="slide active" data-notes="0:00-0:20 [Lead / Member 1]: Good morning. For ELEC520, our five-person team is designing and building a distributed, fault-tolerant smart home across five controller families: ESP32-C6, ESP32-WROOM-32, ESP32-S3, Arduino UNO Q, and classic Arduino Nanos, with Jetson Orin Nano staged optionally. By Week 8 CDR, our module contracts, COMMS stack, M05/M12/M13/M14/M27 security &amp; persistence layer, hardware pin freeze sheets, and room automation prototype are ready and backed by host tests.">
+  <div style="margin-top: 10px;">
+    <span class="badge" style="color:var(--m1); border-color:var(--m1); font-family:Consolas,monospace;">ELEC520 • WEEK 8 CRITICAL DESIGN REVIEW</span>
+  </div>
+  <h1 style="font-size:clamp(26px, 3vw, 44px); margin: 14px 0 8px 0;">Distributed Fault-Tolerant<br>Smart Home Architecture</h1>
+  <p style="color:var(--body); font-size:clamp(11px, 1.05vw, 15px); max-width:92%; line-height:1.4; margin-bottom: 14px;">
+    Multi-platform IoT control system combining autonomous WROOM room zones, dual-radio ESP-NOW + 433 MHz LoRa failover, end-to-end PSK/AES-256-GCM security, durable NOR-flash journalling, and an independent ESP32-S3 backup server.
+  </p>
+  <div class="grid5" style="margin-bottom: 14px;">
+    <div class="card hi" style="--accent:var(--m1);"><div style="font-size:1.3vw;font-weight:700;color:var(--m1)">5 Families</div><div style="font-size:0.75vw;color:var(--body);margin-top:4px;">C6 • WROOM • S3 • UNO Q • Nano (+V01 opt)</div></div>
+    <div class="card hi" style="--accent:var(--m4);"><div style="font-size:1.3vw;font-weight:700;color:var(--m4)">13 Boards</div><div style="font-size:0.75vw;color:var(--body);margin-top:4px;">6 core RF nodes • 2 cameras • 2 Nanos</div></div>
+    <div class="card hi" style="--accent:var(--m3);"><div style="font-size:1.3vw;font-weight:700;color:var(--m3)">2 Radios</div><div style="font-size:0.75vw;color:var(--body);margin-top:4px;">Encrypted ESP-NOW + SX1278 LoRa fallback</div></div>
+    <div class="card hi" style="--accent:var(--m5);"><div style="font-size:1.3vw;font-weight:700;color:var(--m5)">4 Modes</div><div style="font-size:0.75vw;color:var(--body);margin-top:4px;">Web/Phone • Panel P01 • IR/Key • Voice opt</div></div>
+    <div class="card hi" style="--accent:var(--m2);"><div style="font-size:1.3vw;font-weight:700;color:var(--m2)">Zero-Trust</div><div style="font-size:0.75vw;color:var(--body);margin-top:4px;">End-to-end AES-256-GCM • opaque bridges</div></div>
+  </div>
+  <div style="font-size:0.75vw; font-weight:700; color:var(--muted); letter-spacing:1.2px; margin-bottom:6px;">FIVE-MEMBER ENGINEERING TEAM &amp; WORK PACKAGES</div>
+  <div class="grid5" style="flex:1;">
+    <div class="card" style="--accent:var(--m1); border-color:var(--m1);"><div style="font-weight:700;color:var(--m1);font-size:0.8vw;">MEMBER 1 — [Name 1]</div><div style="font-size:0.72vw;color:var(--body);margin-top:6px;line-height:1.35;"><b>Comms &amp; Integration</b><br>M01–04, M06, M15, M20, M28<br>G01 • R01 • UI01 UART</div></div>
+    <div class="card" style="--accent:var(--m2); border-color:var(--m2);"><div style="font-weight:700;color:var(--m2);font-size:0.8vw;">MEMBER 2 — [Name 2]</div><div style="font-size:0.72vw;color:var(--body);margin-top:6px;line-height:1.35;"><b>Security &amp; Persistence</b><br>M05, M12, M13, M14, M27<br>N01 • Crypto/Vectors/Flash</div></div>
+    <div class="card" style="--accent:var(--m3); border-color:var(--m3);"><div style="font-weight:700;color:var(--m3);font-size:0.8vw;">MEMBER 3 — [Name 3]</div><div style="font-size:0.72vw;color:var(--body);margin-top:6px;line-height:1.35;"><b>Autonomous Zones</b><br>M07, M08, M09, M11, M19<br>Z01 • Z02 Rooms A &amp; B</div></div>
+    <div class="card" style="--accent:var(--m4); border-color:var(--m4);"><div style="font-weight:700;color:var(--m4);font-size:0.8vw;">MEMBER 4 — [Name 4]</div><div style="font-size:0.72vw;color:var(--body);margin-top:6px;line-height:1.35;"><b>Hardware &amp; Local I/O</b><br>M10, M16–18, M22, M24, M30<br>S01/H01/P01/N11/N12/S3</div></div>
+    <div class="card" style="--accent:var(--m5); border-color:var(--m5);"><div style="font-weight:700;color:var(--m5);font-size:0.8vw;">MEMBER 5 — [Name 5]</div><div style="font-size:0.72vw;color:var(--body);margin-top:6px;line-height:1.35;"><b>Admin, API &amp; Clients</b><br>M21, M23, M25, M26, M29<br>A01 UNO Q • Web • Evidence</div></div>
+  </div>
+  <div class="ftr"><span>Assessment: 70% Module Weight (30% 16-Page Report + 40% Lab Demo/Viva) | Showcase: 15 Dec 2026</span><span>Slide 1 / 10</span></div>
+</section>
+
+<!-- SLIDE 2: MOTIVATION -->
+<section class="slide" data-notes="0:20-0:50 [Member 1]: Why distribute instead of running one big hub? A single hub creates a single point of failure and couples real-time PWM, IR decoding, and IMU filtering to network latencies. We match each processor to its workload: ESP32-C6 handles RF bridging and alarms, WROOM-32 owns deterministic 20 ms room automation, Nanos filter IMU and IR streams, and UNO Q handles SQLite history and the primary dashboard.">
+  <div class="hdr">
+    <div><div class="kicker">Section 1 • Problem &amp; Requirements</div><h2>Why Distributed Architecture? (REQ01–REQ15)</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m1);border-color:var(--m1);">All 5 Members</span><span class="badge time">0:20 – 0:50</span></div>
+  </div>
+  <div class="main">
+    <div class="grid2" style="flex:0.7;">
+      <div class="card" style="--accent:var(--danger);">
+        <div class="card-title">Centralized Single-Hub Pitfalls</div>
+        <ul>
+          <li><strong style="color:var(--danger);">Single Point of Failure:</strong> Server or Wi-Fi crash freezes every light, servo, and alarm.</li>
+          <li><strong style="color:var(--danger);">Tight Real-Time Coupling:</strong> Pollutes central CPU with 50 Hz servo PWM, IR edges, and IMU sampling.</li>
+          <li><strong style="color:var(--danger);">Cost-to-Performance Bottleneck:</strong> Over-specifying compute for simple edge I/O.</li>
+        </ul>
+      </div>
+      <div class="card hi" style="--accent:var(--m2);">
+        <div class="card-title">Our Distributed Strategy (ELEC520 Aim)</div>
+        <ul>
+          <li><strong style="color:var(--m2);">Right-Sized Compute Split:</strong> Nanos offload 100 Hz IMU/IR; WROOMs own rooms; UNO Q owns DB &amp; UI.</li>
+          <li><strong style="color:var(--m2);">Deterministic &lt;=100 ms Local Loop:</strong> 20 ms tick runs with zero radio or flash waits (REQ01).</li>
+          <li><strong style="color:var(--m2);">Graceful Partial Survivability:</strong> Loss of A01, G01, or Wi-Fi never disables safety or rooms.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="grid2" style="flex:1.1;">
+      <div class="card" style="--accent:var(--m3);"><div class="card-title">1. Local Autonomy &amp; Priority Safety (REQ01, REQ08)</div><ul><li>Zone owners Z01/Z02 enforce Stop/Inhibit &gt; 10-min local manual lease &gt; remote lease &gt; comfort rules.</li><li>S01 intrusion &amp; H01 gas stay local during radio outage; reboot starts actuators inhibited.</li></ul></div>
+      <div class="card" style="--accent:var(--m1);"><div class="card-title">2. Dual-Radio &amp; Independent Backup (REQ02, REQ06–07)</div><ul><li>Primary phone -&gt; A01 -&gt; G01 -&gt; ESP-NOW; 3 missed probes fail over to 433 MHz LoRa.</li><li>Backup phone -&gt; UI01 S3 -&gt; P01 UART reaches owners independently when A01+G01 are off (&lt;=12 s p95).</li></ul></div>
+      <div class="card" style="--accent:var(--m2);"><div class="card-title">3. Zero-Trust Security &amp; Idempotency (REQ03, REQ12)</div><ul><li>Pairwise 32 B PSKs + 3-flight handshake (M05); bridges forward ciphertext with zero endpoint keys.</li><li>SHA-256 semantic deduplication (M12) guarantees cross-path/cross-backend retries apply at most once.</li></ul></div>
+      <div class="card" style="--accent:var(--m5);"><div class="card-title">4. Truthful Persistence &amp; Safe Enrolment (REQ04–05, REQ11)</div><ul><li>128 KiB M13 flash ring keeps &gt;=256 events + &gt;=360 telemetry records; DB-commit ACKs only; no boot replay.</li><li>N01 boots quarantined with unverified pins null; unknown M14 capability kinds forced read-only.</li></ul></div>
+    </div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 2 / 10</span></div>
+</section>
+
+<!-- SLIDE 3: LAYERED ARCHITECTURE SVG -->
+<section class="slide" data-notes="0:50-1:25 [Member 1]: This layered SVG shows all four tiers and our trust boundaries. At the top, phone browsers, P01 physical panel, N12 IR/keypad, and optional Jetson voice drive common /api/v1 semantics. Primary commands go Phone -> A01 -> G01 serial -> encrypted ESP-NOW or 433 MHz LoRa fallback. Backup traffic flows Phone -> UI01 S3 -> P01 UART on an independent power rail. G01, P01, and R01 never decrypt endpoint frames, and camera streams stay strictly on Wi-Fi LAN.">
+  <div class="hdr">
+    <div><div class="kicker">Section 2 • System Topology</div><h2>End-to-End Architecture &amp; Trust Boundaries</h2></div>
+    <div class="badges">
+      <span class="badge" style="color:var(--m1);border-color:var(--m1);">M1 Comms</span>
+      <span class="badge" style="color:var(--m2);border-color:var(--m2);">M2 Security</span>
+      <span class="badge" style="color:var(--m3);border-color:var(--m3);">M3 Zones</span>
+      <span class="badge" style="color:var(--m4);border-color:var(--m4);">M4 HW</span>
+      <span class="badge" style="color:var(--m5);border-color:var(--m5);">M5 UI</span>
+      <span class="badge time">0:50 – 1:25</span>
+    </div>
+  </div>
+  <div class="main">
+    <svg viewBox="0 0 1200 500" style="width:100%; flex:1; min-height:0;" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/></marker>
+        <marker id="arrV" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/></marker>
+        <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185"/></marker>
+      </defs>
+      <!-- Tier labels -->
+      <rect x="0" y="6" width="96" height="84" rx="6" fill="#111c30" stroke="#233554"/><text x="48" y="42" fill="#94a3b8" font-size="11" font-family="Consolas" font-weight="700" text-anchor="middle">TIER 1</text><text x="48" y="59" fill="#cbd5e1" font-size="10" font-family="Consolas" text-anchor="middle">CLIENTS</text>
+      <rect x="0" y="106" width="96" height="106" rx="6" fill="#111c30" stroke="#233554"/><text x="48" y="152" fill="#94a3b8" font-size="11" font-family="Consolas" font-weight="700" text-anchor="middle">TIER 2</text><text x="48" y="169" fill="#cbd5e1" font-size="10" font-family="Consolas" text-anchor="middle">SERVICES</text>
+      <rect x="0" y="232" width="96" height="96" rx="6" fill="#111c30" stroke="#233554"/><text x="48" y="274" fill="#94a3b8" font-size="11" font-family="Consolas" font-weight="700" text-anchor="middle">TIER 3</text><text x="48" y="291" fill="#cbd5e1" font-size="10" font-family="Consolas" text-anchor="middle">BRIDGES</text>
+      <rect x="0" y="366" width="96" height="126" rx="6" fill="#111c30" stroke="#233554"/><text x="48" y="422" fill="#94a3b8" font-size="11" font-family="Consolas" font-weight="700" text-anchor="middle">TIER 4</text><text x="48" y="439" fill="#cbd5e1" font-size="10" font-family="Consolas" text-anchor="middle">OWNERS</text>
+
+      <!-- Tier 1 -->
+      <rect x="115" y="6" width="290" height="84" rx="7" fill="#16243d" stroke="#a78bfa" stroke-width="1.6"/>
+      <text x="260" y="32" fill="#a78bfa" font-size="13" font-weight="700" text-anchor="middle">Web / Phone Client (M23)</text>
+      <text x="260" y="52" fill="#cbd5e1" font-size="11" text-anchor="middle">Mode 1: Paired TLS /api/v1 • Probes primary 3s</text>
+      <text x="260" y="70" fill="#94a3b8" font-size="10" text-anchor="middle">Auto failover -&gt; UI01 &lt;=12s p95 (Member 5)</text>
+
+      <rect x="425" y="6" width="230" height="84" rx="7" fill="#16243d" stroke="#fb7185" stroke-width="1.6"/>
+      <text x="540" y="32" fill="#fb7185" font-size="13" font-weight="700" text-anchor="middle">P01 Panel Inputs (M10)</text>
+      <text x="540" y="52" fill="#cbd5e1" font-size="11" text-anchor="middle">Mode 2: Buttons, Pot, STOP</text>
+      <text x="540" y="70" fill="#94a3b8" font-size="10" text-anchor="middle">Own P01 identity (Member 4)</text>
+
+      <rect x="675" y="6" width="245" height="84" rx="7" fill="#16243d" stroke="#fb7185" stroke-width="1.6"/>
+      <text x="797" y="32" fill="#fb7185" font-size="13" font-weight="700" text-anchor="middle">N12 Nano #2 IR/Key (M24)</text>
+      <text x="797" y="52" fill="#cbd5e1" font-size="11" text-anchor="middle">Mode 3: IR + 4x3 Keypad</text>
+      <text x="797" y="70" fill="#94a3b8" font-size="10" text-anchor="middle">5V-&gt;3.3V shifted UART to P01 (M4)</text>
+
+      <rect x="940" y="6" width="255" height="84" rx="7" fill="#16243d" stroke="#a78bfa" stroke-width="1.6"/>
+      <text x="1067" y="32" fill="#a78bfa" font-size="13" font-weight="700" text-anchor="middle">V01 Jetson 8 GB Opt (M25)</text>
+      <text x="1067" y="52" fill="#cbd5e1" font-size="11" text-anchor="middle">Mode 4: Local STT -&gt; /api/v1</text>
+      <text x="1067" y="70" fill="#94a3b8" font-size="10" text-anchor="middle">Allowlisted intents + confirm (M5)</text>
+
+      <!-- Connectors Tier 1 -> 2 -->
+      <line x1="260" y1="90" x2="260" y2="106" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrV)"/>
+      <line x1="340" y1="90" x2="620" y2="106" stroke="#a78bfa" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrV)"/>
+      <line x1="540" y1="90" x2="690" y2="232" stroke="#fb7185" stroke-width="2" marker-end="url(#arrR)"/>
+      <line x1="797" y1="90" x2="770" y2="232" stroke="#fb7185" stroke-width="2" marker-end="url(#arrR)"/>
+      <line x1="1010" y1="90" x2="430" y2="106" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrV)"/>
+
+      <!-- Tier 2 -->
+      <rect x="115" y="106" width="380" height="106" rx="7" fill="#111c30" stroke="#a78bfa" stroke-width="1.8"/>
+      <text x="305" y="132" fill="#a78bfa" font-size="14" font-weight="700" text-anchor="middle">A01 — Arduino UNO Q 4 GB (M21/M27/M29)</text>
+      <text x="305" y="154" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Primary /api/v1, SQLite History DB, Registry &amp; Policy</text>
+      <text x="305" y="174" fill="#cbd5e1" font-size="11.5" text-anchor="middle">+ USB OV Global-Shutter Cam (LAN-only vision)</text>
+      <text x="305" y="196" fill="#94a3b8" font-size="10" font-family="Consolas" text-anchor="middle">A01M STM32U585 only if USB serial path requires bridge</text>
+
+      <rect x="525" y="106" width="365" height="106" rx="7" fill="#111c30" stroke="#fb7185" stroke-width="1.8"/>
+      <text x="707" y="132" fill="#fb7185" font-size="14" font-weight="700" text-anchor="middle">UI01 — ESP32-S3 #1 Backup (M22/M30)</text>
+      <text x="707" y="154" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Independent Backup HTTPS /api/v1 (max 2 clients)</text>
+      <text x="707" y="174" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Validates paired logins offline when A01/G01 off</text>
+      <text x="707" y="196" fill="#f59e0b" font-size="10" font-family="Consolas" text-anchor="middle">Own power • Camera OFF by default (control priority)</text>
+
+      <rect x="920" y="106" width="275" height="106" rx="7" fill="#111c30" stroke="#a78bfa" stroke-width="1.6"/>
+      <text x="1057" y="132" fill="#a78bfa" font-size="14" font-weight="700" text-anchor="middle">CAM02 — ESP32-S3 #2 (M30)</text>
+      <text x="1057" y="156" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Authenticated LAN Wi-Fi Camera</text>
+      <text x="1057" y="176" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Bounded snapshots • No LoRa media</text>
+      <text x="1057" y="196" fill="#94a3b8" font-size="10" font-family="Consolas" text-anchor="middle">No radio keys or actuation rights</text>
+
+      <!-- Connectors Tier 2 -> 3 -->
+      <line x1="305" y1="212" x2="305" y2="232" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrC)"/>
+      <text x="315" y="226" fill="#38bdf8" font-size="10" font-family="Consolas" font-weight="700">M15 USB-Serial</text>
+      <line x1="707" y1="212" x2="707" y2="232" stroke="#fb7185" stroke-width="2.5" marker-end="url(#arrR)"/>
+      <text x="717" y="226" fill="#fb7185" font-size="10" font-family="Consolas" font-weight="700">M15 3.3V UART</text>
+
+      <!-- Tier 3 -->
+      <rect x="115" y="232" width="380" height="96" rx="7" fill="#16243d" stroke="#38bdf8" stroke-width="1.8"/>
+      <text x="305" y="258" fill="#38bdf8" font-size="14" font-weight="700" text-anchor="middle">G01 — ESP32-C6 #1 Primary Bridge (M1)</text>
+      <text x="305" y="280" fill="#cbd5e1" font-size="11.5" text-anchor="middle">M06 Router + M03 ESP-NOW + M04 SX1278 LoRa</text>
+      <text x="305" y="302" fill="#10b981" font-size="10.5" font-family="Consolas" text-anchor="middle">Forwards opaque A01 ciphertext (zero endpoint keys)</text>
+
+      <rect x="525" y="232" width="365" height="96" rx="7" fill="#16243d" stroke="#fb7185" stroke-width="1.8"/>
+      <text x="707" y="258" fill="#fb7185" font-size="14" font-weight="700" text-anchor="middle">P01 — ESP32-C6 #4 Panel &amp; Bridge (M4/M1)</text>
+      <text x="707" y="280" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Independent Backup Radio + Physical Controls</text>
+      <text x="707" y="302" fill="#10b981" font-size="10.5" font-family="Consolas" text-anchor="middle">Separate supply • Direct peer ACLs to owners</text>
+
+      <rect x="920" y="232" width="275" height="96" rx="7" fill="#16243d" stroke="#38bdf8" stroke-width="1.6"/>
+      <text x="1057" y="258" fill="#38bdf8" font-size="14" font-weight="700" text-anchor="middle">R01 — ESP32-C6 #5 Relay Opt (M1)</text>
+      <text x="1057" y="280" fill="#cbd5e1" font-size="11.5" text-anchor="middle">Static 2-Hop ESP-NOW Relay</text>
+      <text x="1057" y="302" fill="#94a3b8" font-size="10.5" font-family="Consolas" text-anchor="middle">Authenticated hop + allowlist</text>
+
+      <!-- Radio Bus -->
+      <rect x="115" y="338" width="1080" height="20" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="1.2"/>
+      <text x="655" y="352" fill="#f8fafc" font-size="10.5" font-family="Consolas" font-weight="700" text-anchor="middle">E2E AES-256-GCM (&lt;=200 B Frame)   |   PRIMARY: Fixed-Ch Encrypted ESP-NOW   |   FALLBACK: 433 MHz SX1278 LoRa (6 Core Radios)</text>
+
+      <!-- Tier 4 -->
+      <rect x="115" y="366" width="285" height="126" rx="7" fill="#111c30" stroke="#f59e0b" stroke-width="1.8"/>
+      <text x="257" y="392" fill="#f59e0b" font-size="13.5" font-weight="700" text-anchor="middle">Z01 — WROOM #1 Room A (M3)</text>
+      <text x="257" y="414" fill="#cbd5e1" font-size="11" text-anchor="middle">LED, 2x SG90 Servos, Temp/RH, Local Stop</text>
+      <text x="257" y="434" fill="#cbd5e1" font-size="11" text-anchor="middle">M11/M12/M13 20 ms Loop + Flash Ring</text>
+      <text x="257" y="456" fill="#fb7185" font-size="10.5" text-anchor="middle">+ N11 Nano #1 IMU/Tamper (UART RX)</text>
+      <text x="257" y="476" fill="#94a3b8" font-size="9.5" font-family="Consolas" text-anchor="middle">100 Hz filter • Parent online != N11 health</text>
+
+      <rect x="415" y="366" width="250" height="126" rx="7" fill="#111c30" stroke="#f59e0b" stroke-width="1.8"/>
+      <text x="540" y="392" fill="#f59e0b" font-size="13.5" font-weight="700" text-anchor="middle">Z02 — WROOM #2 Room B (M3)</text>
+      <text x="540" y="414" fill="#cbd5e1" font-size="11" text-anchor="middle">Identical M11/M07–09/M12/M13 Code</text>
+      <text x="540" y="434" fill="#cbd5e1" font-size="11" text-anchor="middle">Distinct NodeId, Cal, LoRa &amp; PSKs</text>
+      <text x="540" y="456" fill="#10b981" font-size="10.5" text-anchor="middle">Zero shared room state with Z01</text>
+
+      <rect x="680" y="366" width="165" height="126" rx="7" fill="#111c30" stroke="#fb7185" stroke-width="1.8"/>
+      <text x="762" y="392" fill="#fb7185" font-size="13.5" font-weight="700" text-anchor="middle">S01 — C6 #2 (M4)</text>
+      <text x="762" y="414" fill="#cbd5e1" font-size="11" text-anchor="middle">PIR + 24 GHz Radar</text>
+      <text x="762" y="434" fill="#cbd5e1" font-size="11" text-anchor="middle">Local Intrusion Alarm</text>
+      <text x="762" y="456" fill="#94a3b8" font-size="10" text-anchor="middle">Radio loss never disarms</text>
+
+      <rect x="860" y="366" width="160" height="126" rx="7" fill="#111c30" stroke="#fb7185" stroke-width="1.8"/>
+      <text x="940" y="392" fill="#fb7185" font-size="13.5" font-weight="700" text-anchor="middle">H01 — C6 #3 (M4)</text>
+      <text x="940" y="414" fill="#cbd5e1" font-size="11" text-anchor="middle">Gas Demo ADC</text>
+      <text x="940" y="434" fill="#cbd5e1" font-size="11" text-anchor="middle">Warmup/Fault Flag</text>
+      <text x="940" y="456" fill="#94a3b8" font-size="10" text-anchor="middle">Local Warning Output</text>
+
+      <rect x="1035" y="366" width="160" height="126" rx="7" fill="#111c30" stroke="#10b981" stroke-width="1.8"/>
+      <text x="1115" y="392" fill="#10b981" font-size="13.5" font-weight="700" text-anchor="middle">N01 — C6 #6 (M2)</text>
+      <text x="1115" y="414" fill="#cbd5e1" font-size="11" text-anchor="middle">Onboarding Demo</text>
+      <text x="1115" y="434" fill="#cbd5e1" font-size="11" text-anchor="middle">M14/M27/M12/M13</text>
+      <text x="1115" y="456" fill="#f59e0b" font-size="10" text-anchor="middle">Quarantined default</text>
+    </svg>
+    <div class="banner ok">Trust Boundary Rule: G01/P01/R01 never hold peer endpoint keys; UNO Q approves descriptors/ACLs; UI01 serves pre-paired controls only; camera stays on Wi-Fi LAN only.</div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 3 / 10</span></div>
+</section>
+
+<!-- SLIDE 4: TEAM ROLES & REPO STATUS -->
+<section class="slide" data-notes="1:25-2:05 [Member 5 / All]: Every shared module M01 through M30 has a single accountable owner so consumers use frozen headers without duplicating implementations. Member 1 has delivered the COMMS/ IDF stack; Member 2 has delivered and host-tested M05, M12, M13, M14, M27, and N01; Member 3 has the working Arduino Room A/B prototype committed in Arduino Sensor Code/; Member 4 has staged 11 wiring sheets and 74 candidate pins in PINS/; and Member 5 is building the UNO Q /api/v1 service, UI, and acceptance evidence index.">
+  <div class="hdr">
+    <div><div class="kicker">Section 3 • Team Organisation &amp; Governance</div><h2>Five-Member Ownership Matrix &amp; Current Repo Status</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m2);border-color:var(--m2);">Core Governance</span><span class="badge time">1:25 – 2:05</span></div>
+  </div>
+  <div class="main">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:13%">Member</th>
+          <th style="width:24%">Owned Modules (Contract v1)</th>
+          <th style="width:18%">Boards / Targets</th>
+          <th style="width:16%">Peer Review Duty</th>
+          <th style="width:29%">Current Repo Status (Week 8 CDR)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="border-left:4px solid var(--m1);"><strong style="color:var(--m1);">Member 1</strong><br>[Name 1]<br>Comms &amp; Integ</td>
+          <td class="mono">M01 common • M02 protocol<br>M03 espnow • M04 lora • M06 router<br>M15 serial_link • M20 runtime • M28 hal</td>
+          <td><strong>G01</strong> (C6 #1)<br><strong>R01</strong> (C6 #5 Relay)<br>UI01 UART + A01M</td>
+          <td>Reviews ALL public interfaces &amp; contracts (CCR-01..04)</td>
+          <td><span class="pill pass">DELIVERED</span> <code class="mono">COMMS/</code> ESP-IDF package committed (Router, ESP-NOW, SX1278 LoRa/RadioLib 7.8.1, Serial CRC32C).</td>
+        </tr>
+        <tr>
+          <td style="border-left:4px solid var(--m2);"><strong style="color:var(--m2);">Member 2</strong><br>[Name 2]<br>Security &amp; Data</td>
+          <td class="mono">M05 security • M12 commands<br>M13 journal • M14 discovery<br>M27 provisioning</td>
+          <td><strong>N01</strong> (C6 #6 Enrol)<br>Crypto / ACL / Flash across all owners</td>
+          <td>Reviews auth, PSK provisioning, ACLs &amp; flash history ACKs</td>
+          <td><span class="pill pass">HOST VERIFIED</span> M05/M12/M13/M14/M27/N01 C++17 &amp; Python ref + golden vectors passing (<code class="mono">5,924 C++ / 145 Node</code>).</td>
+        </tr>
+        <tr>
+          <td style="border-left:4px solid var(--m3);"><strong style="color:var(--m3);">Member 3</strong><br>[Name 3]<br>Room Zones</td>
+          <td class="mono">M07 led • M08 servo<br>M09 environment • M11 zone<br>M19 time_rules</td>
+          <td><strong>Z01</strong> (WROOM #1)<br><strong>Z02</strong> (WROOM #2)<br>(shared codebase)</td>
+          <td>Co-signs SG90 servo calibration, slews &amp; safety bounds</td>
+          <td><span class="pill pass">PROTOTYPED</span> Working Arduino servo/DHT/stop sketch in <code class="mono">Arduino Sensor Code/</code>; IDF M07–11 migration in Week 9.</td>
+        </tr>
+        <tr>
+          <td style="border-left:4px solid var(--m4);"><strong style="color:var(--m4);">Member 4</strong><br>[Name 4]<br>Hardware &amp; I/O</td>
+          <td class="mono">M10 inputs • M16 alarm • M17 presence<br>M18 gas • M22 backup_service<br>M24 nanos • M30 S3 capture</td>
+          <td><strong>S01 • H01 • P01</strong><br><strong>N11 • N12</strong> Nanos<br><strong>UI01 / CAM02</strong> HW</td>
+          <td>Reviews ALL physical pin maps, voltage translation &amp; power</td>
+          <td><span class="pill notrun">CANDIDATES</span> <code class="mono">PINS/</code> holds 11 board PDFs &amp; 74-row register (<code class="mono">CANDIDATE - NOT WIRED</code>) pending G0 bench checks.</td>
+        </tr>
+        <tr>
+          <td style="border-left:4px solid var(--m5);"><strong style="color:var(--m5);">Member 5</strong><br>[Name 5]<br>Admin &amp; Clients</td>
+          <td class="mono">M21 admin_service • M23 web_client<br>M25 voice_client • M26 android<br>M29 vision • M30 media API</td>
+          <td><strong>A01</strong> UNO Q 4 GB<br>Phone UI/APK • UI01 UI<br>CAM02/USB OV • V01</td>
+          <td>Maintains A01–A26 evidence index &amp; API test fixtures</td>
+          <td><span class="pill notrun">WK 9-10 BUILD</span> API schemas &amp; M05 Python interface frozen (<code class="mono">services/security_py/</code>); UNO Q REST/DB/UI in Wk 9–10.</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="banner">Mandatory Three-Way Sign-Off: No member self-approves all three gates — Member 1 signs interfaces, Member 2 signs auth/persistence, Member 4 signs electrical/pins.</div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 4 / 10</span></div>
+</section>
+
+<!-- SLIDE 5: COMMS & HARDWARE FLEET -->
+<section class="slide" data-notes="2:05-2:40 [Member 1 -> Member 4]: Member 1's COMMS/ stack enforces one 200-byte binary frame across ESP-NOW primary and SX1278 LoRa fallback under a persistent airtime budget, keeping MAC callbacks strictly separate from application APPLIED results. Member 4 integrates all 5 controller families cleanly: 5V classic Nano TX and HC-SR04 echo paths are level-shifted or voltage-divided, SG90 servos run on a fused external 5V rail, UI01+P01 use independent power, and all PINS/ candidate assignments stay locked until bench continuity tests pass.">
+  <div class="hdr">
+    <div><div class="kicker">Section 4 • Transport &amp; Physical Layer</div><h2>Communications Stack &amp; Electrical Fleet Safety</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m1);border-color:var(--m1);">M1: COMMS</span><span class="badge" style="color:var(--m4);border-color:var(--m4);">M4: Fleet &amp; Pins</span><span class="badge time">2:05 – 2:40</span></div>
+  </div>
+  <div class="main">
+    <div class="grid2">
+      <div class="card" style="--accent:var(--m1);">
+        <div class="card-title">Member 1 — Dual-Radio COMMS/ Architecture</div>
+        <div style="background:var(--bg2);border:1px solid var(--m1);border-radius:5px;padding:7px 10px;text-align:center;margin-bottom:8px;" class="mono">
+          <span style="color:var(--m1);font-weight:700;">28 B AAD Hdr</span> | Up to 148 B Ciphertext | <span style="color:var(--m2);font-weight:700;">16 B GCM Tag</span> (+8 B opt relay &lt;= 200 B)
+        </div>
+        <ul>
+          <li><strong style="color:var(--m1);">Contract v1 Wire Bounds (M01/M02):</strong> Max 200 B radio frame (148 B payload); explicit big-endian encoding; zero raw struct memcpy.</li>
+          <li><strong style="color:var(--m1);">Encrypted ESP-NOW Primary (M03):</strong> Fixed Wi-Fi channel, PMK + pairwise LMK, max 6 encrypted peers; callbacks copy into bounded queues only.</li>
+          <li><strong style="color:var(--m1);">433 MHz LoRa Fallback (M04):</strong> RadioLib 7.8.1 SX1278 driver; 3 missed 5 s probes fail over automatically under persistent UK airtime budget.</li>
+          <li><strong style="color:var(--m1);">Bounded Router (M06):</strong> 8-entry queues (2 control slots reserved), 32-entry dedupe cache, max 2 retries; control preempts flash replay.</li>
+          <li><strong style="color:var(--m1);">Serial Bridge (M15):</strong> COBS zero-delimited framing + CRC32C (&lt;=256 B); radio ACK never falsely claims owner <code class="mono">APPLIED</code>.</li>
+        </ul>
+      </div>
+      <div class="card" style="--accent:var(--m4);">
+        <div class="card-title">Member 4 — 5-Family Hardware &amp; Electrical Gates</div>
+        <table style="flex:0; margin-bottom:8px;">
+          <tbody>
+            <tr><td><strong style="color:var(--m4);">ESP32-C6 (6x)</strong></td><td>G01, S01, H01, P01, R01, N01</td><td class="mono">3.3V logic + LoRa SPI</td></tr>
+            <tr><td><strong style="color:var(--m4);">WROOM-32 (2x)</strong></td><td>Z01 Room A, Z02 Room B</td><td class="mono">3.3V + ext 5V servo</td></tr>
+            <tr><td><strong style="color:var(--m4);">ESP32-S3 (2x)</strong></td><td>UI01 Backup, CAM02 Media</td><td class="mono">Wi-Fi + PSRAM reserve</td></tr>
+            <tr><td><strong style="color:var(--m4);">UNO Q 4 GB (1x)</strong></td><td>A01 Linux + opt STM32</td><td class="mono">3.3V header (JCTL 1.8V)</td></tr>
+            <tr><td><strong style="color:var(--m4);">Classic Nano (2x)</strong></td><td>N11 IMU (100Hz), N12 IR/Key</td><td class="mono">5V -&gt; lvl shift -&gt; 3.3V</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><strong style="color:var(--m4);">Electrical Protection:</strong> Zero 5 V on any ESP pin (Nano UART TX &amp; HC-SR04 echo divided/shifted); UNO Q A0/A1 non-5V-tolerant; MOSFET speaker/LED drivers.</li>
+          <li><strong style="color:var(--m4);">Supply Isolation:</strong> Fused external 5 V SG90 rail (never ESP 3.3 V LDO); UI01+P01 powered independently from A01+G01.</li>
+          <li><strong style="color:var(--m3);">Pin Freeze Discipline (PINS/):</strong> 74 candidate rows &amp; 11 PDFs staged <code class="mono">CANDIDATE - NOT WIRED</code>; <code class="mono">hardware_enable=false</code> until scope &amp; continuity pass.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 5 / 10</span></div>
+</section>
+
+<!-- SLIDE 6: SECURITY, COMMANDS & PERSISTENCE (M2 DEEP DIVE) -->
+<section class="slide" data-notes="2:40-3:20 [Member 2]: Member 2 eliminates trusted relays: bridges G01, P01, and R01 forward ciphertext without endpoint keys. M05 derives directional AES-256-GCM keys and 32-bit nonce prefixes via HKDF-SHA256 from a 3-flight handshake with explicit key confirmation, committing the 64-frame replay window strictly post-AEAD, and enforces UNO Q 30 s policy leases. M12 enforces auth-before-cache and SHA-256 payload dedupe across A01 and UI01. M13 separates 12 event sectors from 20 telemetry sectors with CRC32C + trailing commit marker 0xC0FFEE5A releasing entries strictly on SQLite commit. M14 bounds UTF-8 discovery descriptors and M27/N01 keep secrets untracked.">
+  <div class="hdr">
+    <div><div class="kicker">Section 5 • Security, Command Integrity &amp; Persistence</div><h2>Zero-Trust M05/M12 + Durable M13/M14/M27 Architecture</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m2);border-color:var(--m2);">Member 2 Core</span><span class="badge time">2:40 – 3:20</span></div>
+  </div>
+  <div class="main">
+    <div class="grid3">
+      <div class="card" style="--accent:var(--m2);">
+        <div class="card-title">M05 — Session &amp; Crypto Layer</div>
+        <div style="background:var(--bg2);border:1px solid var(--m2);border-radius:5px;padding:6px 8px;margin-bottom:8px;color:var(--m2);" class="mono">
+          1. HS_INIT (0x81, 72 B) [nonce_I, boot_I, MAC]<br>
+          2. HS_RESP (0x82, 88 B) [nonce_R, HMAC(Kconf_R)]<br>
+          3. HS_CONFIRM (0x83, 64 B) [HMAC(Kconf_I)]
+        </div>
+        <ul>
+          <li><strong style="color:var(--m2);">No Master Key:</strong> CSPRNG 32 B pairwise PSKs; bridges forward ciphertext opaquely.</li>
+          <li><strong style="color:var(--m2);">HKDF + AES-256-GCM:</strong> 146 B transcript SHA-256 derives directional keys &amp; 4 B nonce prefixes.</li>
+          <li><strong style="color:var(--m2);">Post-AEAD Replay:</strong> 64-bit sliding bitmap shared across ESP-NOW &amp; LoRa; committed after tag verifies.</li>
+          <li><strong style="color:var(--m2);">Policy Control:</strong> 0x91 Callout / 0x92 Signed Update (&lt;=30 s lease) / 0x93 Ack; nodes start quarantined.</li>
+          <li><strong style="color:var(--m3);">Explicit Limits:</strong> No v1 PFS (PSK-only); offline revoked peers fail closed at lease expiry.</li>
+        </ul>
+      </div>
+      <div class="card" style="--accent:var(--m1);">
+        <div class="card-title">M12 — Auth &amp; Idempotency</div>
+        <div style="background:var(--bg2);border:1px solid var(--m1);border-radius:5px;padding:6px 8px;margin-bottom:8px;color:var(--m1);text-align:center;" class="mono">
+          50 B Cmd -&gt; Auth/ACL FIRST -&gt;<br>SHA-256 Dedupe -&gt; Reserve Slot -&gt;<br>Owner Recheck -&gt; Atomic Apply -&gt; 46 B
+        </div>
+        <ul>
+          <li><strong style="color:var(--m1);">Auth-Before-Cache:</strong> Unauthorised callers get <code class="mono">REJECTED_AUTH</code> and cannot probe cache.</li>
+          <li><strong style="color:var(--m1);">Cross-Backend Dedupe:</strong> 64-entry / &gt;=60 s cache hashes 50 B payload across A01, UI01 &amp; both radios.</li>
+          <li><strong style="color:var(--m1);">Conflict Trap:</strong> Same CommandId + altered payload returns <code class="mono">INVALID_MESSAGE</code> cleanly.</li>
+          <li><strong style="color:var(--m1);">Bounds &amp; Staleness:</strong> Enforces BootId, StateVersion, &lt;=10 s TTL, and &lt;=10 min lease.</li>
+          <li><strong style="color:var(--m1);">Local Override:</strong> Owner STOP or manual lease forces <code class="mono">INHIBITED</code>; never actuates in ISR.</li>
+        </ul>
+      </div>
+      <div class="card" style="--accent:var(--m5);">
+        <div class="card-title">M13 Journal • M14 • M27/N01</div>
+        <svg viewBox="0 0 340 48" style="width:100%;height:46px;margin-bottom:6px;">
+          <rect x="2" y="4" width="66" height="40" rx="4" fill="#16243d" stroke="#f59e0b"/><text x="35" y="21" fill="#f59e0b" font-size="9" font-family="Consolas" text-anchor="middle">Boot+Sett</text><text x="35" y="34" fill="#cbd5e1" font-size="8.5" font-family="Consolas" text-anchor="middle">16 KiB</text>
+          <rect x="74" y="4" width="112" height="40" rx="4" fill="#064e3b" stroke="#10b981"/><text x="130" y="21" fill="#10b981" font-size="9.5" font-family="Consolas" font-weight="700" text-anchor="middle">12 Event Sec</text><text x="130" y="34" fill="#f8fafc" font-size="8.5" font-family="Consolas" text-anchor="middle">&gt;=256 Reserved</text>
+          <rect x="192" y="4" width="146" height="40" rx="4" fill="#0f172a" stroke="#a78bfa"/><text x="265" y="21" fill="#a78bfa" font-size="9.5" font-family="Consolas" font-weight="700" text-anchor="middle">20 Telemetry Sec</text><text x="265" y="34" fill="#cbd5e1" font-size="8.5" font-family="Consolas" text-anchor="middle">&gt;=360 @ 10 s cap</text>
+        </svg>
+        <ul>
+          <li><strong style="color:var(--m2);">M13 Torn-Write Recovery:</strong> Dual-slot BootId + CRC32C + trailing <code class="mono">0xC0FFEE5A</code>; telemetry overflow never evicts reserved events; &lt;=5 s ordinary tail.</li>
+          <li><strong style="color:var(--m2);">DB-Commit ACK Only:</strong> Releases only on SQLite commit; zero boot actuation replay (REQ11).</li>
+          <li><strong style="color:var(--m5);">M14 Safe Discovery:</strong> Bounded UTF-8 JSON (&lt;=2048 B, 19 frags, pool=2); unknown kind forced read-only; explicit SHA-256 gate.</li>
+          <li><strong style="color:var(--m3);">M27 &amp; N01:</strong> CSPRNG -&gt; untracked <code class="mono">secrets_local/</code>; COBS serial install; N01 (&lt;=200 lines) starts with pins <code class="mono">null</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 6 / 10</span></div>
+</section>
+
+<!-- SLIDE 7: ZONES & INTERACTION MODES -->
+<section class="slide" data-notes="3:20-3:55 [Member 3 -> Member 5]: Member 3 enforces strict room priority on Z01 and Z02: Stop beats a 10-minute local manual lease, which beats authenticated remote commands, which beats our dual-dwell comfort FSM (>26C or >65% RH for 10s open; <24C and <60% RH for 30s close). Stale sensors inhibit automatic actuation without blocking manual controls, and we are migrating our Arduino PCA9685 prototype into IDF M07-M11 in Week 9. Member 5 and Member 4 deliver matching /api/v1 endpoints across UNO Q and UI01 S3 backup with <=12 s target failover and four complementary interaction modes.">
+  <div class="hdr">
+    <div><div class="kicker">Section 6 • Zone Control, API Failover &amp; Multimodal UX</div><h2>Autonomous Rooms &amp; Four Complementary Interaction Modes</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m3);border-color:var(--m3);">M3: Zones</span><span class="badge" style="color:var(--m5);border-color:var(--m5);">M5+4: API &amp; UX</span><span class="badge time">3:20 – 3:55</span></div>
+  </div>
+  <div class="main">
+    <div class="grid2">
+      <div class="card" style="--accent:var(--m3);">
+        <div class="card-title">Member 3 — Autonomous Room Owners (Z01 &amp; Z02)</div>
+        <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;">
+          <div style="background:var(--bg2);border:1px solid var(--danger);border-radius:5px;padding:5px 8px;font-size:0.78vw;"><strong style="color:var(--danger);">1. Local Stop / Fault Inhibit:</strong> Physical STOP switch or sensor/startup fault overrides all inputs.</div>
+          <div style="background:var(--bg2);border:1px solid var(--m3);border-radius:5px;padding:5px 8px;font-size:0.78vw;"><strong style="color:var(--m3);">2. Local Manual Lease (10 min):</strong> Local buttons/pot lock out remote writes cleanly.</div>
+          <div style="background:var(--bg2);border:1px solid var(--m1);border-radius:5px;padding:5px 8px;font-size:0.78vw;"><strong style="color:var(--m1);">3. Authenticated Remote Lease:</strong> Verified A01/UI01/P01 Command (&lt;=10 min, BootId+Version checked).</div>
+          <div style="background:var(--bg2);border:1px solid var(--m2);border-radius:5px;padding:5px 8px;font-size:0.78vw;"><strong style="color:var(--m2);">4. Comfort Hysteresis FSM:</strong> &gt;26°C or &gt;65% RH (10s) Open; &lt;24°C &amp; &lt;60% RH (30s) Close.</div>
+        </div>
+        <ul>
+          <li><strong style="color:var(--m3);">Shared Code, Separate State:</strong> Z01 and Z02 instantiate identical M11/M07–09/M19 code with independent calibration &amp; IDs.</li>
+          <li><strong style="color:var(--m3);">Servo &amp; Sensor Safety:</strong> Calibrated 50 Hz servo bounds (M08), distinct LED PWM timer (M07); stale/CRC errors inhibit auto motion safely.</li>
+          <li><strong style="color:var(--m2);">Migration Path:</strong> Working <code class="mono">ELEC520_Test_With_Sensors.ino</code> proves PCA9685 + DHT + stops today; Wk 9 ports cleanly to IDF.</li>
+        </ul>
+      </div>
+      <div class="card" style="--accent:var(--m5);">
+        <div class="card-title">Members 5 &amp; 4 — A01/UI01 Failover &amp; 4 Interaction Modes</div>
+        <div style="background:var(--bg2);border:1px solid var(--m5);border-radius:6px;padding:7px 10px;margin-bottom:8px;">
+          <div style="color:var(--m5);font-weight:700;font-size:0.8vw;margin-bottom:4px;">Core REST Contract <span class="mono">/api/v1</span> &amp; Client Failover (REQ06–07)</div>
+          <ul>
+            <li><strong>HTTP 202 = Queued Only:</strong> UI renders real owner queued/applied/stale/unknown states; int64s as strings.</li>
+            <li><strong>Auto Failover (&lt;=12 s p95):</strong> Client probes primary every 3s -&gt; 3 failures select UI01 S3; return waits &gt;=15 s healthy.</li>
+            <li><strong style="color:var(--m4);">Independent UI01:</strong> Validates paired logins offline; camera OFF by default so 2 HTTPS clients never starve.</li>
+          </ul>
+        </div>
+        <div style="color:var(--m1);font-size:0.72vw;font-weight:700;margin-bottom:4px;" class="mono">FOUR COMPLEMENTARY INTERACTION MODES (&gt;3 FOR &gt;85% BAND)</div>
+        <div class="grid2" style="gap:7px; flex:0;">
+          <div style="background:var(--card-hi);border:1px solid var(--m5);border-radius:5px;padding:6px 8px;font-size:0.75vw;"><strong style="color:var(--m5);">1. Web / Phone (M23/26)</strong><br>M14 capability cards &amp; SSE live updates (M5).</div>
+          <div style="background:var(--card-hi);border:1px solid var(--m4);border-radius:5px;padding:6px 8px;font-size:0.75vw;"><strong style="color:var(--m4);">2. Panel P01 (M10)</strong><br>Buttons, pot setpoint &amp; STOP over direct C6 links (M4).</div>
+          <div style="background:var(--card-hi);border:1px solid var(--m3);border-radius:5px;padding:6px 8px;font-size:0.75vw;"><strong style="color:var(--m3);">3. IR &amp; Keypad N12 (M24)</strong><br>Nano #2 decodes IR/keys; P01 enforces ACLs (M4).</div>
+          <div style="background:var(--card-hi);border:1px solid var(--m1);border-radius:5px;padding:6px 8px;font-size:0.75vw;"><strong style="color:var(--m1);">4. Voice V01 Opt (M25)</strong><br>Jetson local STT -&gt; allowlisted /api/v1 + confirm (M5).</div>
+        </div>
+        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:6px 9px;margin-top:8px;font-size:0.76vw;">
+          <strong style="color:var(--m5);">Vision Isolation (M29/M30, REQ15):</strong> USB OV Cam on A01 &amp; CAM02/UI01 stay LAN-only; face recognition never bypasses ACLs or stalls control.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 7 / 10</span></div>
+</section>
+
+<!-- SLIDE 8: FAULT TOLERANCE -->
+<section class="slide" data-notes="3:55-4:15 [Member 3]: Every single failure mode degrades locally without cascade. Losing UNO Q or G01 shifts paired phones cleanly to UI01 and P01 while edge zones run autonomously and buffer to flash. Losing ESP-NOW triggers bounded SX1278 LoRa fallback. Losing sensors, Nanos, or even both radios leaves physical controls active, and mid-write power cuts drop torn records safely without replaying old actuation.">
+  <div class="hdr">
+    <div><div class="kicker">Section 7 • System Resilience</div><h2>Fault Tolerance &amp; Degraded Behaviour Matrix</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m3);border-color:var(--m3);">Whole-System Behaviour</span><span class="badge time">3:55 – 4:15</span></div>
+  </div>
+  <div class="main">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:21%">Injected Fault</th>
+          <th style="width:19%">Detector &amp; Owner</th>
+          <th style="width:38%">Guaranteed System Response</th>
+          <th style="width:22%">Recovery &amp; Invariant</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td style="border-left:4px solid var(--m5);"><strong style="color:var(--m5);">UNO Q (A01) Powered Off</strong></td><td>M23 / M22 (M5 &amp; M4)</td><td>3x 3 s <code class="mono">/health</code> fails switch phone to UI01 S3 -&gt; P01; offline paired logins still actuate; leaves journal records to flash.</td><td>M13 drains on A01 restore (DB commit ACK only); A13/A14.</td></tr>
+        <tr><td style="border-left:4px solid var(--m1);"><strong style="color:var(--m1);">Gateway G01 Off</strong></td><td>M21 / M23 / M11 (M1 &amp; M5)</td><td>UI01+P01 backup serves phone requests cleanly; A01 exposes <code class="mono">field_path</code> degraded without claiming false APPLIED.</td><td>Clients wait &gt;=15 s healthy probes before primary return.</td></tr>
+        <tr><td style="border-left:4px solid var(--m1);"><strong style="color:var(--m1);">ESP-NOW Lost / Jammed</strong></td><td>M06 Router + M04 LoRa (M1)</td><td>3 missed per-peer probes switch to 433 MHz LoRa under persistent duty ledger; control traffic preempts history upload.</td><td>M12 deduplicates across radios; primary auto-restores cleanly.</td></tr>
+        <tr><td style="border-left:4px solid var(--m3);"><strong style="color:var(--m3);">Both Radios / LAN Router Off</strong></td><td>M11 Zone / M13 (M3 &amp; M2)</td><td>Rooms Z01/Z02 &amp; S01/H01 continue &lt;=100 ms local stop, manual leases &amp; comfort rules; flash keeps &gt;=256 events + &gt;=360 telem.</td><td>Outage tail drains on link recovery; zero stale queue replay (A03).</td></tr>
+        <tr><td style="border-left:4px solid var(--m4);"><strong style="color:var(--m4);">Sensor or Nano N11/N12 Lost</strong></td><td>M09 / M17 / M14 (M3/M4/M2)</td><td>Parent marks provider offline via M14 <code class="mono">providerHealth()</code> separately; Z01/Z02 mark readings STALE &amp; inhibit comfort auto move.</td><td>Manual stop &amp; panel controls stay 100% available (A18).</td></tr>
+        <tr><td style="border-left:4px solid var(--m2);"><strong style="color:var(--m2);">Power Cut Mid-Flash Write</strong></td><td>M13 Journal + BootId (M2)</td><td>Torn records lacking CRC32C or <code class="mono">0xC0FFEE5A</code> discarded cleanly; dual-slot BootId increments; actuators reboot INHIBITED.</td><td>Zero corrupt entries; old CommandIds stale; &lt;=5 s tail disclosed.</td></tr>
+      </tbody>
+    </table>
+    <div class="banner">Rubric Alignment (40% Demo/Viva &gt;85% Band): Demonstrates resilient operation under controlled and challenging fault conditions without cascade.</div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 8 / 10</span></div>
+</section>
+
+<!-- SLIDE 9: VERIFICATION EVIDENCE -->
+<section class="slide" data-notes="4:15-4:35 [Member 2]: We strictly separate executed verification from unrun hardware runs. On host with Node OpenSSL and Zig C++17 (-fno-exceptions -fno-rtti), we pass 29 golden vectors, 116 static/contract checks, 250 M05+COMMS integration checks, 164 M12 checks, 5,456 M13 flash torn-write checks, 54 M14 JSON validation checks, and zero-warning N01 compilation. Target ESP-IDF builds, pytest runs, servo oscilloscope timing, rail droop tests, on-air RF trials, and the 8-hour soak remain explicitly NOT_RUN until Weeks 9 to 11.">
+  <div class="hdr">
+    <div><div class="kicker">Section 8 • Verification Status &amp; Honest Scope</div><h2>CDR Evidence Scorecard: Executed vs Pending Lab Hardware</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m2);border-color:var(--m2);">M2 Host Verified</span><span class="badge" style="color:var(--m3);border-color:var(--m3);">Lab HW NOT_RUN</span><span class="badge time">4:15 – 4:35</span></div>
+  </div>
+  <div class="main">
+    <div class="grid2">
+      <div class="card" style="--accent:var(--m2);">
+        <div class="card-title">EXECUTED &amp; PASS (Host C++17 &amp; Node OpenSSL)</div>
+        <div style="display:flex;flex-direction:column;gap:5px;flex:1;">
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">verify_vectors.mjs</span><div style="font-size:0.72vw;color:var(--body);">Node OpenSSL M05 3-flight handshake, AES-GCM, 0x91..0x93</div></div><span class="pill pass">29 / 29 PASS</span></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">verify_all_contracts.mjs</span><div style="font-size:0.72vw;color:var(--body);">N01 &lt;=200L, pins=null, zero exceptions/RTTI/STL heap</div></div><span class="pill pass">116 / 116 PASS</span></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">test_crypto_backend.cpp</span><div style="font-size:0.72vw;color:var(--body);">Zig 0.13 C++17 + Windows CNG BCrypt &amp; RFC 5869 HKDF</div></div><span class="pill pass">PASS</span></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">test_m05_security.cpp</span><div style="font-size:0.72vw;color:var(--body);">Golden bytes, wrong PSK, 64b replay + COMMS LoRa failover</div></div><span class="pill pass">250 / 250 PASS</span></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">test_m12_commands.cpp</span><div style="font-size:0.72vw;color:var(--body);">50B/46B codecs, auth-before-cache, A01+UI01 dedupe</div></div><span class="pill pass">164 / 164 PASS</span></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">test_m13_journal.cpp</span><div style="font-size:0.72vw;color:var(--body);">73-phase flash power-cuts, 256 evts + &gt;=360 telem wrap</div></div><span class="pill pass">5456 / 5456 PASS</span></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;"><div><span class="mono" style="font-weight:700;">test_m14_discovery.cpp &amp; N01 -c</span><div style="font-size:0.72vw;color:var(--body);">2048B UTF-8 JSON, 19 frags, N01 C++17 compile (0 warn)</div></div><span class="pill pass">54 PASS + EXIT 0</span></div>
+        </div>
+      </div>
+      <div class="card" style="--accent:var(--m3);">
+        <div class="card-title">EXPLICITLY NOT_RUN (Scheduled Weeks 9–11)</div>
+        <div style="display:flex;flex-direction:column;gap:7px;flex:1;">
+          <div style="background:var(--warn-bg);border:1px solid var(--m1);border-radius:6px;padding:7px 9px;"><div style="display:flex;justify-content:space-between;"><strong>ESP-IDF v5.2.3 Target Builds (A20)</strong><span class="pill notrun">NOT_RUN</span></div><div style="font-size:0.74vw;color:var(--body);margin-top:3px;">Cross-compile &amp; flash C6, WROOM &amp; S3 targets; measure flash/heap &amp; MbedTlsCrypto on device.</div></div>
+          <div style="background:var(--warn-bg);border:1px solid var(--m4);border-radius:6px;padding:7px 9px;"><div style="display:flex;justify-content:space-between;"><strong>Physical Pins &amp; Power Scope Tests (A15–16)</strong><span class="pill notrun">NOT_RUN</span></div><div style="font-size:0.74vw;color:var(--body);margin-top:3px;">Verify continuity, 5V->3.3V dividers &amp; SG90 rail droop on oscilloscope before setting <code class="mono">verified=true</code>.</div></div>
+          <div style="background:var(--warn-bg);border:1px solid var(--m1);border-radius:6px;padding:7px 9px;"><div style="display:flex;justify-content:space-between;"><strong>Live RF ESP-NOW / LoRa Bench Trials (A02, A04)</strong><span class="pill notrun">NOT_RUN</span></div><div style="font-size:0.74vw;color:var(--body);margin-top:3px;">100-sample latency (&lt;=500 ms p95), SX1278 airtime duty verification &amp; sniffer trials (A05–06).</div></div>
+          <div style="background:var(--warn-bg);border:1px solid var(--m5);border-radius:6px;padding:7px 9px;"><div style="display:flex;justify-content:space-between;"><strong>Python Services &amp; Provisioning Runtime (A10, A12)</strong><span class="pill notrun">NOT_RUN</span></div><div style="font-size:0.74vw;color:var(--body);margin-top:3px;">Run <code class="mono">pytest test_vectors.py</code>, <code class="mono">provision.py</code> USB-serial flash &amp; A01 /api/v1 SQLite integration.</div></div>
+          <div style="background:var(--warn-bg);border:1px solid var(--m2);border-radius:6px;padding:7px 9px;"><div style="display:flex;justify-content:space-between;"><strong>Failover Trials &amp; 8-Hour Soak (A08, A13, A23, A25–26)</strong><span class="pill notrun">NOT_RUN</span></div><div style="font-size:0.74vw;color:var(--body);margin-top:3px;">20 A01-&gt;UI01 failover trials (&lt;=12s p95), real SPI NOR power-cut, S3 HTTPS stress &amp; 8-hr soak.</div></div>
+        </div>
+        <div class="banner ok" style="margin-top:6px;font-size:0.74vw;">Mock/host passes prove logic &amp; codecs only — hardware &amp; RF acceptance requires raw lab measurements.</div>
+      </div>
+    </div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 9 / 10</span></div>
+</section>
+
+<!-- SLIDE 10: OPEN GATES & ROADMAP -->
+<section class="slide" data-notes="4:35-4:50 [Lead / Member 5]: Three concrete engineering risks govern our Weeks 9 to 11 build: identifying clean UI01 S3 UART pins without colliding with camera/PSRAM plus checking P01s dual-UART budget; migrating Member 3s Arduino prototype into ESP-IDF cleanly without leaking secrets; and measuring external 5V servo rail droop alongside UK IR-2030 LoRa airtime. Across Weeks 9 to 12 we step cleanly through Gates G0 to G6 toward the 15 December Showcase and 16-page formal report. Thank you — we welcome your questions.">
+  <div class="hdr">
+    <div><div class="kicker">Section 9 • Critical Risks &amp; Integration Roadmap</div><h2>Open Freeze Gates &amp; Weeks 9–12 Delivery Plan</h2></div>
+    <div class="badges"><span class="badge" style="color:var(--m1);border-color:var(--m1);">Lead + All 5</span><span class="badge time">4:35 – 4:50</span></div>
+  </div>
+  <div class="main">
+    <div class="mono" style="color:var(--m3);font-weight:700;">TOP THREE UNRESOLVED HARDWARE / INTEGRATION GATES (ACTIVE RISKS AT CDR)</div>
+    <div class="grid3" style="flex:0.82;">
+      <div class="card" style="--accent:var(--m4);">
+        <div class="card-title">Risk 1: UI01 S3 &amp; P01 Pin HOLD</div>
+        <p style="font-size:0.8vw;color:var(--body);line-height:1.38;">Exact S3 camera/PSRAM pins are still unmapped; P01 proposes 2 UARTs (UI01 + N12) + LoRa SPI on a compact C6.<br><strong style="color:var(--m4);">Mitigation:</strong> Keep UI01 cam OFF; verify 2 free 3.3V UART pins first; drop N12 TX if P01 UARTs conflict.</p>
+      </div>
+      <div class="card" style="--accent:var(--m3);">
+        <div class="card-title">Risk 2: Arduino-&gt;IDF Port &amp; Secrets</div>
+        <p style="font-size:0.8vw;color:var(--body);line-height:1.38;">Existing Member 3/Arduino sketch uses PCA9685 Arduino libraries and local <code class="mono">arduino_secrets.h</code> patterns.<br><strong style="color:var(--m3);">Mitigation:</strong> Port room FSM into IDF M07–11 in Wk 9; issue all PSKs via M27 CSPRNG into untracked <code class="mono">secrets_local/</code>.</p>
+      </div>
+      <div class="card" style="--accent:var(--m1);">
+        <div class="card-title">Risk 3: Servo Droop &amp; UK LoRa Budget</div>
+        <p style="font-size:0.8vw;color:var(--body);line-height:1.38;">Simultaneous 4x SG90 stalls risk rail brownouts; 433 MHz LoRa SX1278 settings must satisfy UK IR-2030 duty cycle.<br><strong style="color:var(--m1);">Mitigation:</strong> Scope external fused 5V rail under peak motion before room linking; log airtime before enabling summaries.</p>
+      </div>
+    </div>
+    <div class="mono" style="color:var(--m1);font-weight:700;margin-top:2px;">WEEKS 9–12 EXECUTION ROADMAP (GATES G0–G6 -&gt; SHOWCASE &amp; REPORT 15 DEC 2026)</div>
+    <div class="grid4" style="flex:1;">
+      <div class="card hi" style="--accent:var(--m4);"><div class="card-title">WK 9 (22 Nov) [G0–G2]</div><ul><li>Pin/rail audit across all 13 boards</li><li>IDF Z01 single-room local bench (A01)</li><li>Migrate Arduino -&gt; M07–11/M19</li><li>Run <code class="mono">pytest</code> + <code class="mono">idf.py</code> builds (A20)</li></ul></div>
+      <div class="card hi" style="--accent:var(--m2);"><div class="card-title">WK 10 (29 Nov) [G3–G4]</div><ul><li>G01&lt;-&gt;Z01 ESP-NOW + LoRa failover</li><li>Bench SPI flash power-cut runs (A08–09)</li><li>Provision M27 secrets + N01 onboarding</li><li>Verify A01 <code class="mono">/api/v1</code> &amp; SQLite commits</li></ul></div>
+      <div class="card hi" style="--accent:var(--m5);"><div class="card-title">WK 11 (6 Dec) [G5–G6]</div><ul><li>UI01 S3 + P01 failover (20 trials, &lt;=12s)</li><li>S3/USB camera stress runs (A25–26)</li><li>Phone + Panel + IR (+V01 opt) integ</li><li>8-hr fleet soak + raw logs (A23)</li></ul></div>
+      <div class="card hi" style="--accent:var(--m1);"><div class="card-title">WK 12 (15 Dec) [Final]</div><ul><li>Live multi-platform lab demo (40%)</li><li>Fault-injection viva Q&amp;A (all 5)</li><li>16-page formal MSc-style report (30%)</li><li>Assisted Work AI Declaration (A2,A6–9)</li></ul></div>
+    </div>
+    <div class="banner">Questions? — Team ELEC520 (Members 1–5) | Repo: COMMS/ • components/{security,commands,journal,discovery} • targets/N01 • PINS/</div>
+  </div>
+  <div class="ftr"><span>ELEC520 Distributed Systems | Week 8 Critical Design Review</span><span>Slide 10 / 10</span></div>
+</section>
+
+</div>
+
+<div class="notes-drawer" id="notesDrawer">
+  <h4>Speaker Script &amp; Timing Cue (Press N to hide)</h4>
+  <p id="notesText"></p>
+</div>
+
+<div class="controls">
+  <button id="prevBtn" title="Previous Slide (Left Arrow)">&larr; Prev</button>
+  <span id="counter" class="mono">1 / 10</span>
+  <button id="nextBtn" title="Next Slide (Right Arrow / Space)">Next &rarr;</button>
+  <span style="width:1px;height:16px;background:var(--border);"></span>
+  <span id="timerDisplay" class="timer">05:00</span>
+  <button id="timerToggle">Start</button>
+  <button id="timerReset">Reset</button>
+  <button id="notesToggle" title="Toggle Speaker Notes (N)">Notes (N)</button>
+  <button id="printBtn" title="Export 16:9 PDF">Print / PDF</button>
+</div>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesText = document.getElementById('notesText');
+  const timerDisplay = document.getElementById('timerDisplay');
+  const timerToggle = document.getElementById('timerToggle');
+  let idx = 0;
+  let remaining = 300;
+  let timerId = null;
+
+  function renderSlide(i) {
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => s.classList.toggle('active', k === idx));
+    counter.textContent = `${idx + 1} / ${slides.length}`;
+    notesText.textContent = slides[idx].dataset.notes || '';
+  }
+
+  function formatTime(sec) {
+    const neg = sec < 0;
+    const abs = Math.abs(sec);
+    const m = String(Math.floor(abs / 60)).padStart(2, '0');
+    const s = String(abs % 60).padStart(2, '0');
+    return (neg ? '-' : '') + m + ':' + s;
+  }
+
+  function updateTimerUI() {
+    timerDisplay.textContent = formatTime(remaining);
+    timerDisplay.className = 'timer' + (remaining <= 0 ? ' over' : remaining <= 60 ? ' warn' : '');
+  }
+
+  timerToggle.onclick = () => {
+    if (timerId) {
+      clearInterval(timerId); timerId = null; timerToggle.textContent = 'Start';
+    } else {
+      timerId = setInterval(() => { remaining--; updateTimerUI(); }, 1000);
+      timerToggle.textContent = 'Pause';
+    }
+  };
+  document.getElementById('timerReset').onclick = () => {
+    if (timerId) { clearInterval(timerId); timerId = null; timerToggle.textContent = 'Start'; }
+    remaining = 300; updateTimerUI();
+  };
+  document.getElementById('prevBtn').onclick = () => renderSlide(idx - 1);
+  document.getElementById('nextBtn').onclick = () => renderSlide(idx + 1);
+  document.getElementById('notesToggle').onclick = () => notesDrawer.classList.toggle('open');
+  document.getElementById('printBtn').onclick = () => window.print();
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); renderSlide(idx + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); renderSlide(idx - 1); }
+    else if (e.key.toLowerCase() === 'n') notesDrawer.classList.toggle('open');
+    else if (e.key.toLowerCase() === 'f') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+  });
+  renderSlide(0);
+})();
+</script>
+</body>
+</html>
+

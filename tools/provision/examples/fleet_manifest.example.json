@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "registry_revision": 1,
+  "authority_node": 769,
+  "config_hash": "EXAMPLE_NON_SECRET_FLEET_MANIFEST",
+  "nodes": [
+    {
+      "name": "G01", "node_id": 1, "role": "bridge", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "infra",
+      "fingerprint_sha256": "0101010101010101010101010101010101010101010101010101010101010101"
+    },
+    {
+      "name": "S01", "node_id": 2, "role": "sensor_alarm", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "hallway",
+      "fingerprint_sha256": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    {
+      "name": "H01", "node_id": 3, "role": "sensor_alarm", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "kitchen",
+      "fingerprint_sha256": "0303030303030303030303030303030303030303030303030303030303030303"
+    },
+    {
+      "name": "P01", "node_id": 4, "role": "panel_bridge", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "hallway",
+      "fingerprint_sha256": "0404040404040404040404040404040404040404040404040404040404040404"
+    },
+    {
+      "name": "R01", "node_id": 5, "role": "relay", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "infra",
+      "fingerprint_sha256": "0505050505050505050505050505050505050505050505050505050505050505"
+    },
+    {
+      "name": "N01", "node_id": 6, "role": "onboarding", "identity_kind": "endpoint",
+      "approved": false, "revoked": false, "room_id": "unassigned",
+      "fingerprint_sha256": "0606060606060606060606060606060606060606060606060606060606060606"
+    },
+    {
+      "name": "Z01", "node_id": 257, "role": "zone_owner", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "room_a",
+      "fingerprint_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "name": "Z02", "node_id": 258, "role": "zone_owner", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "room_b",
+      "fingerprint_sha256": "1212121212121212121212121212121212121212121212121212121212121212"
+    },
+    {
+      "name": "UI01", "node_id": 513, "role": "backup_ui", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "infra",
+      "fingerprint_sha256": "2121212121212121212121212121212121212121212121212121212121212121"
+    },
+    {
+      "name": "CAM02", "node_id": 514, "role": "camera", "identity_kind": "lan_camera",
+      "approved": true, "revoked": false, "room_id": "room_a",
+      "fingerprint_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "name": "A01", "node_id": 769, "role": "authority", "identity_kind": "endpoint",
+      "approved": true, "revoked": false, "room_id": "infra",
+      "fingerprint_sha256": "3131313131313131313131313131313131313131313131313131313131313131"
+    }
+  ],
+  "edges": [
+    { "node_a": 769, "node_b": 257, "espnow_link": true, "psk_ref": "secrets_local/A01_Z01" },
+    { "node_a": 769, "node_b": 258, "espnow_link": true, "psk_ref": "secrets_local/A01_Z02" },
+    { "node_a": 769, "node_b": 2,   "espnow_link": true, "psk_ref": "secrets_local/A01_S01" },
+    { "node_a": 769, "node_b": 3,   "espnow_link": true, "psk_ref": "secrets_local/A01_H01" },
+    { "node_a": 769, "node_b": 6,   "espnow_link": true, "psk_ref": "secrets_local/A01_N01" },
+    { "node_a": 513, "node_b": 257, "espnow_link": true, "psk_ref": "secrets_local/UI01_Z01" },
+    { "node_a": 513, "node_b": 258, "espnow_link": true, "psk_ref": "secrets_local/UI01_Z02" },
+    { "node_a": 4,   "node_b": 257, "espnow_link": true, "psk_ref": "secrets_local/P01_Z01" },
+    { "node_a": 4,   "node_b": 258, "espnow_link": true, "psk_ref": "secrets_local/P01_Z02" }
+  ],
+  "acls": [
+    { "peer": 769, "resource_id": 16842755, "actions": ["SET", "STOP"] },
+    { "peer": 769, "resource_id": 16842756, "actions": ["SET", "STOP"] },
+    { "peer": 513, "resource_id": 16842755, "actions": ["SET", "STOP"] },
+    { "peer": 4,   "resource_id": 16842755, "actions": ["SET", "STOP"] },
+    { "peer": 769, "resource_id": 16908291, "actions": ["SET", "STOP"] },
+    { "peer": 769, "resource_id": 131073,   "actions": ["ARM", "DISARM", "STOP"] },
+    { "peer": 769, "resource_id": 196609,   "actions": ["STOP"] }
+  ]
+}
+

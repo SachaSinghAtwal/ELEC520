@@ -1,0 +1,22 @@
+{
+  "contract_version": 1,
+  "target": "N01",
+  "node_id": 6,
+  "identity_kind": "endpoint",
+  "board_model": "ESP32-C6 Super Mini #6",
+  "scope": "Core onboarding demonstration",
+  "room_id": "unassigned",
+  "approved": false,
+  "hardware_enable": false,
+  "descriptor_revision": 1,
+  "telemetry_ms": 10000,
+  "heartbeat_ms": 5000,
+  "local_tick_ms": 20,
+  "resources": [
+    { "local_id": 1, "name": "demo.light", "kind": "light", "access": "read_write" },
+    { "local_id": 2, "name": "demo.button", "kind": "input", "access": "read" },
+    { "local_id": 3, "name": "health", "kind": "node_health", "access": "read" }
+  ],
+  "credentials_ref": "secrets_local/N01_secrets.json"
+}
+
