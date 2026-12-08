@@ -1,0 +1,20 @@
+{
+  "board_model": "Seeed XIAO ESP32-C6",
+  "revision": null,
+  "verified": false,
+  "pins": {
+    "admin_uart_tx": 2,
+    "admin_uart_rx": 21,
+    "lora_sck": null,
+    "lora_mosi": null,
+    "lora_miso": null,
+    "lora_cs": null,
+    "lora_reset": null,
+    "lora_irq": null,
+    "lora_busy_if_required": null,
+    "status_led": null,
+    "optional_rtc_sda": null,
+    "optional_rtc_scl": null
+  },
+  "notes": "admin_uart = UNO Q link (UART1, 115200 8N1): GPIO2 (XIAO D2) -> UNO Q D0, GPIO21 (XIAO D3) <- UNO Q D1, common GND. UART link tested end to end on 2026-12-08; all other pins unassigned. The code reads these values from main/g01_config.hpp. The pack planned an 'ESP32-C6 Super Mini' for G01; change both files if that board is used."
+}

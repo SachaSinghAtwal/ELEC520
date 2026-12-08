@@ -18,3 +18,10 @@ __pycache__/
 Thumbs.db
 ~$*
 
+
+# Dashboard / gateway
+display/AetherDashboardApp/data/
+**/.cache/
+targets/*/sdkconfig
+targets/*/sdkconfig.old
+
