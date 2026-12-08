@@ -1,15 +1,6 @@
 #pragma once
-// ELEC520 Contract v1 shared types (guide v4.0 "Shared types, encoding and ownership").
-//
-// CONTRACT CHANGE REQUEST (to Member 1, interface owner):
-//   COMMS/components/common/include/home/types.hpp does not yet contain the Contract-v1
-//   types below. Until Member 1 merges them into home/types.hpp they live here, in a
-//   header that ONLY ADDS names to namespace `home` and never redeclares anything that
-//   already exists (NodeId, MessageId, Millis, Frame, Status, kFrameMax, kPayloadMax ...).
-//   When Member 1 adopts them, delete this file and re-point the includes.
-//
-// Everything here is MCU-safe: no exceptions, no RTTI, no heap, explicit big-endian wire
-// encoding (never memcpy a C++ struct onto the wire).
+// ELEC520 Contract v1 shared types.
+// MCU-safe: no exceptions, no RTTI, no heap, explicit big-endian wire encoding.
 #include "home/types.hpp"
 #include <array>
 #include <cstddef>
@@ -79,10 +70,7 @@ enum class MessageType : std::uint8_t {
     TIME_SYNC = 11, CONFIG_UPDATE = 12
 };
 constexpr std::uint8_t kMessageTypeMin = 1, kMessageTypeMax = 12;
-enum class HandshakeType : std::uint8_t { HS_INIT = 0x81, HS_RESP = 0x82, HS_CONFIRM = 0x83 };
-enum class ControlPlaneType : std::uint8_t {
-    POLICY_KEY_CALLOUT = 0x91, POLICY_SIGNED_UPDATE = 0x92, POLICY_APPLIED_ACK = 0x93
-};
+enum class ControlPlaneType : std::uint8_t { JOIN_REQ = 0x94, JOIN_RESP = 0x95 };
 
 enum class Action : std::uint16_t { SET = 1, STOP = 2, ARM = 3, DISARM = 4, SET_THRESHOLD = 5 };
 constexpr std::uint16_t kActionMask(Action a) { return std::uint16_t(1u << (unsigned(a) - 1u)); }

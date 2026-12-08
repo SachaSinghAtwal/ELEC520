@@ -1,17 +1,18 @@
-// N01 - ESP32-C6 Super Mini #6 | Core onboarding demonstration (Member 2).
-// Thin composition root (<=200 non-comment lines): validates board/node config, keeps all
-// hardware outputs inhibited until board pins are verified, recovers M13 persistent BootId,
-// initializes quarantined M05 + NetworkPolicy, M12 CommandService, M14 DiscoveryService, and
-// Member 1's Communications facade. Local control never blocks on radio or A01.
+// N01 - ESP32-C6 Super Mini #6 | Core onboarding demonstration.
+// Starts fail-closed (pins disabled, peer blocked) until Gatekeeper KeyBank approves JOIN_REQ.
+#include "home/airtime_ledger.hpp"
 #include "home/commands.hpp"
 #include "home/comms_security_adapter.hpp"
 #include "home/discovery.hpp"
 #include "home/espnow.hpp"
 #include "home/journal.hpp"
+#include "home/lora.hpp"
+#include "home/ra02.hpp"
 #include "home/router.hpp"
 
 #ifdef ESP_PLATFORM
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -24,8 +25,8 @@ namespace {
 #ifdef ESP_PLATFORM
 constexpr const char* kTag = "N01";
 #endif
+constexpr home::m05::DeviceKey8 kN01DeviceKey8 = 0xA6;  // unique 8-bit key for N01
 
-// Hardware stays disabled until physical pin review sets verified=true and valid GPIOs.
 struct N01BoardPolicy {
     bool verified = false;
     bool hardwareEnable = false;
@@ -35,11 +36,11 @@ struct N01BoardPolicy {
 };
 
 struct N01LocalController final : home::commands::IResourceController {
-    home::ResourceId lightRes = home::makeResourceId(home::ids::N01, 1);  // 393217
+    home::ResourceId lightRes = home::makeResourceId(home::ids::N01, 1);
     home::BootId bootId = 1;
     home::StateVersion version = 1;
     std::int32_t brightnessBp = 0;
-    bool inhibited = true;      // outputs inhibited until validated config/startup completes
+    bool inhibited = true;
     bool localManualLease = false;
 
     bool readState(home::ResourceId r, home::StateVersion& outVer, std::int32_t& outVal,
@@ -87,16 +88,6 @@ struct LogDiagnostics final : home::IDiagnostics {
     }
 };
 
-struct DisabledFallbackTransport final : home::ITransport {
-    home::Status begin() override { return home::Status::NotConfigured; }
-    bool available(home::NodeId) const override { return false; }
-    home::Status submit(const home::TxRecord&) override { return home::Status::NotConfigured; }
-    void tick() override {}
-    bool pollReceived(home::RxRecord&) override { return false; }
-    bool pollOutcome(home::TxOutcome&) override { return false; }
-    void shutdown() override {}
-};
-
 bool boardConfigPermitsHardware(const N01BoardPolicy& b) {
     return b.verified && b.hardwareEnable && b.statusLedPin >= 0 && b.userLedPin >= 0 && b.buttonPin >= 0 &&
            b.statusLedPin != b.userLedPin && b.userLedPin != b.buttonPin && b.statusLedPin != b.buttonPin;
@@ -112,10 +103,9 @@ extern "C" void app_main(void) {
 #endif
     static SystemClock sClock;
     static LogDiagnostics sDiag;
-    static N01BoardPolicy sBoard{};  // unverified defaults: hardware outputs remain inhibited
+    static N01BoardPolicy sBoard{};
     static N01LocalController sCtrl;
 
-    // 1. Recover persistent monotonic BootId before starting security or commands (M13).
 #ifdef ESP_PLATFORM
     static home::journal::EspPartitionStorage sStorage("journal");
     if (sStorage.init() != home::Status::Ok) {
@@ -135,33 +125,30 @@ extern "C" void app_main(void) {
     sCtrl.bootId = sJournal.activeBoot();
     sCtrl.inhibited = !boardConfigPermitsHardware(sBoard);
 
-    // 2. Initialize M05 + NetworkPolicy in quarantined onboarding state (untrusted until approved).
 #ifdef ESP_PLATFORM
     static home::MbedTlsCrypto sCrypto;
 #else
     static home::BcryptCrypto sCrypto;
 #endif
-    // Load provisioned PSKs/fingerprints from NVS/untracked config in production; fail closed if absent.
     static home::m05::KeyStore sKeyStore{};
     sKeyStore.local = home::ids::N01;
     sKeyStore.boot = sCtrl.bootId;
+    sKeyStore.localKey = kN01DeviceKey8;
+#ifdef ESP_PLATFORM
+    if (esp_read_mac(sKeyStore.localMac.data(), ESP_MAC_WIFI_STA) != ESP_OK) return;
+#else
+    sKeyStore.localMac = {0x02, 0x00, 0x00, 0x00, 0x00, 0x06};
+#endif
+    // Peer starts unverified (blocked) until Gatekeeper KeyBank approves JOIN_REQ.
+    sKeyStore.peers[0] = {home::ids::A01, kN01DeviceKey8, {}, false};
+    sKeyStore.peerCount = 1;
 
     static home::m05::SecuritySessionManager sSessionMgr;
-    const bool securityReady =
-        (sSessionMgr.begin(sKeyStore, {}, sClock, sCrypto) == home::Status::Ok);
-    static home::m05::M05SecureChannel sBaseChan(sSessionMgr);
-    static home::m05::BootToken sBootToken{};
-    home::wire::put64(sBootToken.data(), sCtrl.bootId);
-    static home::m05::M05PolicyVerifier sVerifier(sSessionMgr, home::ids::A01, sBootToken, sClock, sCrypto);
-    static home::security::NvsPolicyRevisionStore sRevStore("n01_policy", "rev");
-    home::security::PolicyConfig pCfg{home::ids::N01, sBootToken, 30000, {home::ids::A01}, 1};
-    static home::security::NetworkPolicy sPolicy(pCfg, sClock, sVerifier, sRevStore);
-    (void)sPolicy.begin();  // starts quarantined
-    static home::security::PolicySecureChannel sPolicyChan(sBaseChan, sPolicy);
-    static home::m05::M05SecurityControlPlane sControlPlane(sSessionMgr, sPolicy, sVerifier, sClock,
-                                                            home::ids::A01, sBootToken);
+    const bool securityReady = (sSessionMgr.begin(sKeyStore) == home::Status::Ok);
+    static home::m05::M05SecureChannel sChan(sSessionMgr);
+    static home::m05::M05AdmissionPolicy sAdmission(sSessionMgr);
+    static home::m05::M05SecurityControlPlane sControlPlane(sSessionMgr, sClock, home::ids::A01);
 
-    // 3. Initialize M12 CommandService & M14 DiscoveryService.
     static home::commands::M05Authoriser sAuthz(sSessionMgr);
     static home::commands::CommandService sCmdSvc;
     (void)sCmdSvc.begin({home::ids::N01, sCtrl.bootId, 60000, 10000, 600000}, sCtrl, sAuthz, sCrypto);
@@ -189,15 +176,20 @@ extern "C" void app_main(void) {
         (void)sDisc.setLocalDescriptor(sDesc);
     }
 
-    // 4. Configure radio transport & Member 1 Communications router (disabled if keys absent).
     static home::EspNowConfig sEspCfg{};
     static home::EspNowTransport sEspNow(sEspCfg, sClock);
-    static DisabledFallbackTransport sNoLora;
+    static home::RadioLibRa02Radio sLoraRadio;
+    static home::m05::M05LoRaPeerResolver sLoraResolver(sSessionMgr);
+    static home::Ra02Config sLoraDrvCfg{{}, {home::ids::A01}, 1, 100};  // pins stay -1 until verified
+    static home::Ra02Driver sLoraDriver(sLoraDrvCfg, sClock, sLoraRadio, sLoraResolver);
+    static home::NvsReservationStore sLoraLedgerStore("n01_lora", "hold_ms");
+    static home::ConservativeAirtimeLedger sLoraLedger(sClock, sLoraLedgerStore);
+    static home::LoRaConfig sLoraCfg{false, 433500000, 433050000, 434790000, 125000, 7, 1, 8, true, true, false, 10, 10, 10000, 3000};
+    static home::LoRaTransport sLora(sLoraCfg, sClock, &sLoraDriver, &sLoraLedger);
     static home::Communications sComms;
-    if (securityReady) {
-        home::CommsConfig cCfg{home::ids::N01, {home::ids::A01}, 1, home::Profile::Integrated, 500, 0, 5000, false, true};
-        home::Dependencies deps{sClock, sEspNow, sNoLora, sPolicyChan, sDiag, &sPolicy};
-        (void)sComms.begin(cCfg, deps);
+    static home::Dependencies sDeps{sClock, sEspNow, sLora, sChan, sDiag, &sAdmission};
+    if (securityReady && sComms.begin({home::ids::N01, {home::ids::A01}, 1, home::Profile::Integrated, 500, 3000, 5000, false, true}, sDeps) == home::Status::Ok) {
+        (void)sControlPlane.requestJoin(sComms, sClock.now() + 5000);
     }
 
     for (;;) {
