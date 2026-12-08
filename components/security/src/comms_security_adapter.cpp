@@ -1,15 +1,14 @@
 #include "home/comms_security_adapter.hpp"
-#include "home/protocol.hpp"
-#include <algorithm>
+#include "home/crypto_adapter.hpp"
 #include <cstring>
 
 namespace home::m05 {
 
 Status M05SecureChannel::seal(const Message& m, Frame& f) {
     if (!mgr_.productionReady()) return Status::SecurityUnavailable;
-    if (m.source != mgr_.local() || !m.id || m.size > kPayloadMax) return Status::Invalid;
-    // Diagnostic-only bridge (Profile::HostMock/LinkBench): carry 4-byte MessageId + kind + payload
-    if (4 + 1 + m.size > kMaxPlaintext) return Status::Invalid;
+    if (m.source != mgr_.local() || !m.id || m.size > kPayloadMax || 4 + 1 + m.size > kMaxPlaintext) {
+        return Status::Invalid;
+    }
     std::array<std::uint8_t, kMaxPlaintext> buf{};
     wire::put32(buf.data(), m.id);
     buf[4] = std::uint8_t(m.kind);
@@ -76,129 +75,25 @@ Status M05SecureChannel::sealApplicationFrame(NodeId peer, MessageType type, std
     return Status::Ok;
 }
 
-Status M05PolicyVerifier::issueCallout(Frame& outCallout, std::uint64_t& outRequestId) {
-    outCallout = {};
-    outRequestId = 0;
-    if (!mgr_.productionReady()) return Status::NotConfigured;
-    std::uint8_t rnd[8]{};
-    if (!crypto_.randomBytes(rnd, 8)) return Status::SecurityUnavailable;
-    std::uint64_t reqId = wire::get64(rnd);
-    if (reqId == 0) reqId = 1;
-    PolicyCalloutFrame f{};
-    f.target = mgr_.local();
-    f.authority = authorityId_;
-    f.targetBoot = bootToken_;
-    f.requestId = reqId;
-    f.fingerprint = mgr_.localFingerprint();
-    const Status s = mgr_.buildCallout(f, outCallout);
+bool M05AdmissionPolicy::allowsKey(NodeId peer, const std::array<std::uint8_t, 32>& key) const {
+    Fingerprint expected{};
+    return mgr_.peerKeyFingerprint(peer, expected) && constantTimeEqual(expected.data(), key.data(), 32);
+}
+
+Status M05SecurityControlPlane::requestJoin(Communications& comms, Millis deadlineMs) {
+    Frame joinReq{};
+    const Status s = mgr_.buildJoinRequest(gatekeeperId_, joinReq);
     if (s != Status::Ok) return s;
-    const Millis now = clock_.now();
-    challenges_[cursor_ % kMaxPendingChallenges] = {true, reqId, now};
-    ++cursor_;
-    lastRequestId_ = reqId;
-    outRequestId = reqId;
-    return Status::Ok;
-}
-
-Status M05PolicyVerifier::verify(const Frame& signedUpdate, home::security::PolicyUpdate& out) {
-    out = {};
-    PolicyUpdateFrame wire{};
-    const Status s = mgr_.verifyPolicyUpdate(authorityId_, ByteSpan(signedUpdate), wire);
-    if (s != Status::Ok) return s;
-    if (wire.target != mgr_.local() || !constantTimeEqual(wire.targetBoot.data(), bootToken_.data(), 16)) {
-        return Status::Invalid;
-    }
-    Millis anchor = 0;
-    if (wire.requestId == 0) {
-        // Emergency signed quarantine (grantCount == 0) does not need a live challenge.
-        if (!wire.quarantine || wire.grantCount != 0) return Status::Invalid;
-        anchor = clock_.now();
-    } else {
-        bool found = false;
-        for (auto& c : challenges_) {
-            if (c.used && c.requestId == wire.requestId) {
-                anchor = c.issuedAt;
-                c.used = false;  // consume atomically so replay cannot pass twice
-                found = true;
-                break;
-            }
-        }
-        if (!found) return Status::SecurityUnavailable;
-    }
-
-    out.target = wire.target;
-    out.targetBoot = wire.targetBoot;
-    out.revision = wire.revision;
-    out.leaseAnchorMs = anchor;
-    out.quarantine = wire.quarantine;
-    out.grantCount = wire.grantCount;
-    for (std::size_t i = 0; i < wire.grantCount; ++i) {
-        out.grants[i].peer = wire.grants[i].peer;
-        out.grants[i].leaseMs = wire.grants[i].leaseMs;
-        out.grants[i].fingerprint = wire.grants[i].fingerprint;
-    }
-    return Status::Ok;
-}
-
-bool M05KeyProofVerifier::verifyAndConsume(const home::security::KeyCallout& callout) {
-    if (!mgr_.productionReady()) return false;
-    PolicyCalloutFrame parsed{};
-    if (mgr_.verifyCallout(callout.node, ByteSpan(callout.proof), parsed) != Status::Ok) return false;
-    if (parsed.target != callout.node || parsed.authority != mgr_.local() ||
-        parsed.requestId != callout.requestId ||
-        !constantTimeEqual(parsed.targetBoot.data(), callout.nodeBoot.data(), 16) ||
-        !constantTimeEqual(parsed.fingerprint.data(), callout.fingerprint.data(), 32)) {
-        return false;
-    }
-    for (const auto& s : seen_) {
-        if (s.node == callout.node && s.requestId == callout.requestId) return false;
-    }
-    seen_[pos_++ % seen_.size()] = {callout.node, callout.requestId};
-    return true;
-}
-
-void M05SecurityControlPlane::enqueueControl(Communications& comms, NodeId peer, const Frame& f,
-                                             Millis deadlineMs) {
-    if (!f.size) return;
     FrameInfo info{};
-    if (mgr_.inspect(peer, ByteSpan(f), true, info) != Status::Ok || info.id == 0) return;
-    SealedMessage sm{};
-    sm.id = info.id;
-    sm.frame = f;
-    (void)comms.enqueue(peer, sm, Priority::Control, deadlineMs);
-}
-
-Status M05SecurityControlPlane::requestPolicyRefresh(Communications& comms, Millis deadlineMs) {
-    const Millis now = clock_.now();
-    if (everCallout_ && now >= lastCalloutAt_ && (now - lastCalloutAt_) < 500) return Status::Busy;
-    Frame callout{};
-    std::uint64_t reqId = 0;
-    const Status s = verifier_.issueCallout(callout, reqId);
-    if (s != Status::Ok) return s;
-    everCallout_ = true;
-    lastCalloutAt_ = now;
-    FrameInfo info{};
-    if (mgr_.inspect(authorityId_, ByteSpan(callout), true, info) != Status::Ok || info.id == 0) {
+    if (mgr_.inspect(gatekeeperId_, ByteSpan(joinReq), true, info) != Status::Ok || info.id == 0) {
         return Status::SecurityUnavailable;
     }
-    SealedMessage sm{};
-    sm.id = info.id;
-    sm.frame = callout;
-    return comms.enqueue(authorityId_, sm, Priority::Control, deadlineMs);
+    return comms.enqueue(gatekeeperId_, SealedMessage{info.id, joinReq}, Priority::Control, deadlineMs);
 }
 
 void M05SecurityControlPlane::tick(Communications& comms) {
     if (!mgr_.productionReady()) return;
     const Millis now = clock_.now();
-
-    // 1. Handshake retransmissions / timeouts
-    Frame txFrame{};
-    NodeId txPeer = 0;
-    while (mgr_.tick(txFrame, txPeer)) {
-        enqueueControl(comms, txPeer, txFrame, now + 4000);
-    }
-
-    // 2. Drain inbound authenticated control records (handshake + policy frames)
     ReceivedSealed rx{};
     unsigned budget = kQueueSize;
     while (budget-- && comms.pollReceived(rx)) {
@@ -208,27 +103,21 @@ void M05SecurityControlPlane::tick(Communications& comms) {
             continue;
         }
         const std::uint8_t t = rx.frame.bytes[1];
-        if (t == std::uint8_t(HandshakeType::HS_INIT) || t == std::uint8_t(HandshakeType::HS_RESP) ||
-            t == std::uint8_t(HandshakeType::HS_CONFIRM)) {
-            Frame reply{};
-            bool hasReply = false;
-            if (mgr_.consumeHandshake(rx.peer, ByteSpan(rx.frame), reply, hasReply) == Status::Ok && hasReply) {
-                enqueueControl(comms, rx.peer, reply, now + 4000);
-            }
-        } else if (t == std::uint8_t(ControlPlaneType::POLICY_SIGNED_UPDATE)) {
-            if (policy_.applySignedUpdate(rx.frame) == Status::Ok) {
-                ++policiesApplied_;
-                PolicyAckFrame ack{mgr_.local(), authorityId_, bootToken_, policy_.revision()};
-                Frame ackFrame{};
-                if (mgr_.buildAppliedAck(ack, ackFrame) == Status::Ok) {
-                    enqueueControl(comms, authorityId_, ackFrame, now + 4000);
+        if (t == std::uint8_t(ControlPlaneType::JOIN_REQ) && keyBank_) {
+            Frame resp{};
+            bool allowed = false;
+            NodeId joining = 0;
+            if (mgr_.handleJoinRequest(*keyBank_, ByteSpan(rx.frame), resp, allowed, joining) == Status::Ok &&
+                resp.size) {
+                FrameInfo info{};
+                if (mgr_.inspect(rx.peer, ByteSpan(resp), true, info) == Status::Ok && info.id != 0) {
+                    (void)comms.enqueue(rx.peer, SealedMessage{info.id, resp}, Priority::Control, now + 4000);
                 }
             }
-        } else if (t == std::uint8_t(ControlPlaneType::POLICY_APPLIED_ACK)) {
-            PolicyAckFrame ack{};
-            if (mgr_.verifyAppliedAck(rx.peer, ByteSpan(rx.frame), ack) == Status::Ok) {
-                ++policyAcksReceived_;
-                if (ack.revision > lastPolicyAckRevision_) lastPolicyAckRevision_ = ack.revision;
+        } else if (t == std::uint8_t(ControlPlaneType::JOIN_RESP)) {
+            bool allowed = false;
+            if (mgr_.consumeJoinResponse(rx.peer, ByteSpan(rx.frame), allowed) == Status::Ok) {
+                joinAllowed_ = allowed;
             }
         }
     }

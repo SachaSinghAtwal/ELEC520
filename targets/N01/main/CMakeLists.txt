@@ -7,14 +7,15 @@ idf_component_register(
         protocol
         transport
         serial_link
+        lora
         router
         espnow
-        security_policy
         security
         commands
         journal
         discovery
         nvs_flash
         esp_timer
+        esp_wifi
 )
 
