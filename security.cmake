@@ -3,6 +3,9 @@
 # root CMakeLists.txt. It pulls in Member 1's COMMS/comms.cmake and adds Member 2's modules.
 if(NOT DEFINED ELEC520_SECURITY_CMAKE_INCLUDED)
     set(ELEC520_SECURITY_CMAKE_INCLUDED TRUE)
+    if(NOT DEFINED PROJECT_DIR)
+        set(PROJECT_DIR "${CMAKE_SOURCE_DIR}")
+    endif()
     if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/COMMS/comms.cmake")
         message(FATAL_ERROR "Expected COMMS/comms.cmake at ${CMAKE_CURRENT_LIST_DIR}/COMMS/comms.cmake")
     endif()
