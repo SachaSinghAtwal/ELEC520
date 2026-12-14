@@ -53,7 +53,11 @@ void transmitReading(uint32_t now, bool forceLoRa = false) {
     const int32_t values[] = {waterLevelCentiPct, ambientLightLux, 0};
     network.history().sample(now, values, 0x03);
 
-    const bool sentPeer = network.sendPeer(
+    const bool holdAutoLoRaForAdmission =
+        !forceLoRa && !network.admitted() && network.radio().ready() &&
+        !network.link().online(elec520::net::Bridge, now) &&
+        !network.link().online(kPeerNodeId, now);
+    const bool sentPeer = !holdAutoLoRaForAdmission && network.sendPeer(
         kPeerNodeId, elec520::net::EnvironmentReading, record, sizeof(record), forceLoRa);
     if (!forceLoRa) {
         network.send(elec520::net::Bridge, elec520::net::EnvironmentReading, record, sizeof(record));

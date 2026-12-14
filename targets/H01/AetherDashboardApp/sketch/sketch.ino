@@ -2,8 +2,8 @@
 // AETHER - UNO Q microcontroller (STM32U585) sketch
 //
 // A transparent byte pipe between the gateway ESP32-C6 and the Linux side:
-//   ESP32-C6 D2 (TX) --> UNO Q D0 (RX) --> this sketch --> Bridge.notify("gw_rx", hex) --> python/main.py
-//   python/main.py --> Bridge.call("gw_tx", hex) --> this sketch --> UNO Q D1 (TX) --> ESP32-C6 D3 (RX)
+//   ESP32-C6 D6/GPIO16 (TX) --> UNO Q D0 (RX) --> this sketch --> Bridge.notify("gw_rx", hex) --> python/main.py
+//   python/main.py --> Bridge.call("gw_tx", hex) --> this sketch --> UNO Q D1 (TX) --> ESP32-C6 D7/GPIO17 (RX)
 //   Common GND between the boards. 115200 8N1.
 //
 // The UART carries M15 serial_link frames (COBS + CRC32C, binary). The Bridge

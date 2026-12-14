@@ -300,6 +300,7 @@ void admissionFromHost(const Envelope& message, uint32_t now) {
         }
         std::memcpy(pending.transcript, transcript, kTranscriptSize);
         pending.hasChallenge = true;
+        pending.lastRelay = now - kRelayIntervalMs;
     } else if (opcode == Grant) {
         if (!pending.forwardedProof ||
             std::memcmp(pending.transcript, transcript, kTranscriptSize) != 0 ||
@@ -317,7 +318,7 @@ void admissionFromHost(const Envelope& message, uint32_t now) {
         const uint8_t membership[] = {currentMembersMask(), static_cast<uint8_t>(blockedMask)};
         primary.send(node, elec520::net::Membership, membership, sizeof(membership));
     }
-    pending.replyPending = loraReady && (!sentEsp || !pending.viaEspNow);
+    pending.replyPending = loraReady && (!sentEsp || !pending.viaEspNow || !primary.online(node, now));
 }
 
 bool handleAdmissionUp(const uint8_t* data, size_t length, uint32_t now, bool viaEspNow) {
@@ -353,8 +354,8 @@ bool handleAdmissionUp(const uint8_t* data, size_t length, uint32_t now, bool vi
                std::memcmp(record + 1, pending.transcript, kTranscriptSize) != 0) {
         return false;
     }
-    pending.viaEspNow = pending.viaEspNow || viaEspNow;
-    if (now - pending.lastRelay < kRelayIntervalMs) return true;
+    pending.viaEspNow = viaEspNow;
+    if (now - pending.lastRelay < kRelayIntervalMs) return false;
     pending.lastRelay = now;
     if (proof && pending.granted) {
         const bool sentEsp =

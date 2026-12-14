@@ -221,7 +221,8 @@ bool RoomNetwork::poll(PeerMessage& message) {
             }
             continue;
         }
-        if (directPeer_ && message.node == directPeer_) {
+        if (directPeer_ && message.node == directPeer_ &&
+            !(blocked_ & (elec520::net::roomBit(node_) | elec520::net::roomBit(directPeer_)))) {
             return true;
         }
         if (allowed() && (message.node == elec520::net::Bridge ||
@@ -249,6 +250,9 @@ bool RoomNetwork::send(uint16_t dst, uint8_t kind, const uint8_t* data, size_t l
 }
 
 bool RoomNetwork::sendPeer(uint16_t dst, uint8_t kind, const uint8_t* data, size_t len, bool forceLoRa) {
+    if (blocked_ & (elec520::net::roomBit(node_) | elec520::net::roomBit(dst))) {
+        return false;
+    }
     return link_.send(dst, kind, data, len, forceLoRa);
 }
 

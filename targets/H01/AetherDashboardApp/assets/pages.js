@@ -109,8 +109,10 @@ const health = () => {
 export function overview() {
   const [condition, detail, variant] = health();
   const readings = allResources();
-  const temperatures = readings.filter(({ room, resource }) => room.node_id !== 65000 &&
+  const allTemperatures = readings.filter(({ room, resource }) => room.node_id !== 65000 &&
     resource.kind === 'temperature' && resource.unit === '°C' && fresh(room, resource));
+  const realTemperatures = allTemperatures.filter(({ room }) => room.node_id !== 261);
+  const temperatures = realTemperatures.length ? realTemperatures : allTemperatures;
   const mean = temperatures.length ? temperatures.reduce((total, { resource }) => total + scaled(resource), 0) / temperatures.length : '—';
   const count = (test, active) => {
     const reported = readings.filter(({ room, resource }) => room.node_id !== 65000 && test(resource));
@@ -284,8 +286,8 @@ const gatewayStatus = () => state.connected ? (state.health.gateway.online ? 'on
 function topology() {
   const wired = tone(gatewayStatus());
   return `<svg role="img" aria-label="H01 UNO Q connects by UART to G01. G01 communicates over ESP-NOW and LoRa with N01 through N05." viewBox="0 0 600 330">
-    <path class="link ${wired}" d="M265 48h70"/>
-    <path class="link configured" fill="none" d="M415 76v28H90v130m325-130h-115v32m115-32h100v130m-215-130H195v130m105 54 0 0m-210-32h105m105-44L90 234m210-44 215 44"/>
+    <path class="link ${wired}" d="M265 48H335"/>
+    <path class="link configured" fill="none" d="M420 74V108 M68 108H530 M68 108V234 M184 108V234 M300 108V136 M410 108V234 M530 108V234 M300 188L68 234 M300 188L184 234 M465 258H475"/>
     <text class="annotation" x="300" y="20">UART · D0/D1</text>
     <text class="annotation" x="300" y="98">ESP-NOW / LoRa uplink</text>
     <rect x="95" y="22" width="170" height="52" rx="11"/><text x="180" y="45">H01 · Arduino UNO Q</text><text class="annotation" x="180" y="62">Dashboard and admission</text>
