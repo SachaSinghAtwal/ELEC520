@@ -163,6 +163,7 @@ void pollSerialCommands(uint32_t now) {
 
 void setup() {
     Serial.begin(115200);
+    Serial.setTxTimeoutMs(0);
     delay(200);
 
     network.setDirectPeer(kPeerNodeId);

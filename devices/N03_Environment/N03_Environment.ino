@@ -23,6 +23,7 @@ uint32_t lastSample = 0;
 
 void setup() {
     Serial.begin(115200);
+    Serial.setTxTimeoutMs(0);
     Wire.begin(kSda, kScl);
     analogReadResolution(12);
 

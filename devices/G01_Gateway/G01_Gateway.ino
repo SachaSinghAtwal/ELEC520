@@ -513,6 +513,7 @@ void processUart(const Envelope& message, uint32_t now) {
 
 void setup() {
     Serial.begin(115200);
+    Serial.setTxTimeoutMs(0);
     unoq.begin(g01::config::kUartBaud, SERIAL_8N1, g01::config::kUartRx, g01::config::kUartTx);
 
     networkReady = primary.begin(g01::config::kLocalNodeId, elec520::keys::kNetworkPmk,
