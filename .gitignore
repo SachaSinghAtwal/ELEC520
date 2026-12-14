@@ -25,3 +25,12 @@ display/AetherDashboardApp/data/
 targets/*/sdkconfig
 targets/*/sdkconfig.old
 
+# ELEC520 final device private keys and bundled archives (NO SECRETS IN GIT)
+devices/keys/master_key_list.json
+devices/keys/arduino_admission_roster.json
+devices/keys/arduino_bridge_key.txt
+devices/*/device_keys.h
+devices/H01_Arduino_UNO_Q/keys/
+devices/H01_Arduino_UNO_Q/AetherDashboardApp/keys/
+devices/H01_Arduino_UNO_Q/AetherDashboardApp_Final.zip
+
