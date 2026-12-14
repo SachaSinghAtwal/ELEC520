@@ -128,6 +128,9 @@ function dashboardEvent(text) {
   if (command) return 'Command ' + (command[2] || (text.includes('queued:') ? 'QUEUED' : 'UNKNOWN')) + ' · ' + command[1];
   if (/^Security check rejected a frame/.test(text)) return 'Gateway rejected a frame.';
   if (/^Self-test (enable|disable) request sent/.test(text)) return 'Gateway self-test request sent.';
+  if (/^Admission challenge sent to node \d+\./.test(text)) return text;
+  if (/^Node \d+ admitted by H01;/.test(text)) return text;
+  if (/^Manual scan for new nodes sent/.test(text)) return 'Node scan requested.';
   return '';
 }
 async function readLogs() {
@@ -282,6 +285,9 @@ $('#settings').addEventListener('click', event => {
   if (action.dataset.selftest !== undefined) {
     manage('/gateway/selftest', { on: action.dataset.selftest === 'true' }, 'Self-test request sent.', null, 'Self-test request failed.');
   }
+});
+$('#scan-nodes')?.addEventListener('click', () => {
+  manage('/admin/scan', {}, 'Scan request sent to gateway.', null, 'Scan request failed.');
 });
 $('#api-form').addEventListener('submit', async event => {
   event.preventDefault();

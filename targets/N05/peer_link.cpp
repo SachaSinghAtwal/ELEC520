@@ -39,7 +39,8 @@ bool equalTag(const uint8_t* left, const uint8_t* right, size_t size) {
 }
 
 bool PeerLink::begin(uint16_t node, const uint8_t staticPmk[16],
-                     const elec520::keys::PeerKeyEntry* staticPeers, size_t staticPeerCount) {
+                     const elec520::keys::PeerKeyEntry* staticPeers, size_t staticPeerCount,
+                     uint32_t keyGeneration) {
     Preferences settings;
     if (active_ || !settings.begin("elec520", false)) return false;
 
@@ -50,9 +51,40 @@ bool PeerLink::begin(uint16_t node, const uint8_t staticPmk[16],
     }
     boot_ = previous + 1;
     node_ = node;
+    keyGeneration_ = keyGeneration;
+
+    const bool rotated = keyGeneration != 0 && settings.getUInt("keyGen", 0) != keyGeneration;
+    if (rotated) {
+        settings.remove("pmk");
+        settings.remove("joinKey");
+        settings.remove("admitted");
+        settings.remove("members");
+        for (const auto other : kAllNodes) {
+            char name[8];
+            std::snprintf(name, sizeof(name), "p%u", unsigned(other));
+            settings.remove(name);
+        }
+        if (staticPmk && nonzero(staticPmk, 16)) {
+            settings.putBytes("pmk", staticPmk, 16);
+        }
+        if (staticPeers) {
+            for (size_t i = 0; i < staticPeerCount; ++i) {
+                const auto& entry = staticPeers[i];
+                if (entry.node == 0 || entry.node == node) continue;
+                if ((entry.mac[0] & 1) || !nonzero(entry.mac, 6) || !nonzero(entry.key, 32)) continue;
+                char name[8];
+                std::snprintf(name, sizeof(name), "p%u", unsigned(entry.node));
+                uint8_t record[38]{};
+                std::memcpy(record, entry.mac, 6);
+                std::memcpy(record + 6, entry.key, 32);
+                settings.putBytes(name, record, sizeof(record));
+            }
+        }
+        settings.putUInt("keyGen", keyGeneration);
+    }
 
     uint8_t pmk[16]{};
-    if (settings.getBytesLength("pmk") == sizeof(pmk) &&
+    if (!rotated && settings.getBytesLength("pmk") == sizeof(pmk) &&
         settings.getBytes("pmk", pmk, sizeof(pmk)) == sizeof(pmk) &&
         nonzero(pmk, sizeof(pmk))) {
         usingNvsKeys_ = true;
@@ -65,19 +97,21 @@ bool PeerLink::begin(uint16_t node, const uint8_t staticPmk[16],
     }
 
     uint8_t index = 0;
-    for (const auto other : kAllNodes) {
-        if (other == node || index >= kMaxPeers) continue;
-        char name[8];
-        std::snprintf(name, sizeof(name), "p%u", unsigned(other));
-        uint8_t record[38]{};
-        if (settings.getBytesLength(name) == sizeof(record) &&
-            settings.getBytes(name, record, sizeof(record)) == sizeof(record) &&
-            !(record[0] & 1) && nonzero(record, 6) && nonzero(record + 6, 32) &&
-            !peerForMac(record)) {
-            auto& peer = peers_[index++];
-            peer.node = other;
-            std::memcpy(peer.mac, record, 6);
-            std::memcpy(peer.key, record + 6, 32);
+    if (!rotated) {
+        for (const auto other : kAllNodes) {
+            if (other == node || index >= kMaxPeers) continue;
+            char name[8];
+            std::snprintf(name, sizeof(name), "p%u", unsigned(other));
+            uint8_t record[38]{};
+            if (settings.getBytesLength(name) == sizeof(record) &&
+                settings.getBytes(name, record, sizeof(record)) == sizeof(record) &&
+                !(record[0] & 1) && nonzero(record, 6) && nonzero(record + 6, 32) &&
+                !peerForMac(record)) {
+                auto& peer = peers_[index++];
+                peer.node = other;
+                std::memcpy(peer.mac, record, 6);
+                std::memcpy(peer.key, record + 6, 32);
+            }
         }
     }
     settings.end();

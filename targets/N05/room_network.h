@@ -45,6 +45,7 @@ private:
                (!active_ || (haveMembership_ && !allowed()));
     }
     void input(const uint8_t* data, size_t len, uint32_t now);
+    bool sendAdmissionFrame(uint32_t now, bool preferEspNow);
     bool tag(uint8_t purpose, const uint8_t* transcript, uint8_t out[32]);
 
     PeerLink link_;

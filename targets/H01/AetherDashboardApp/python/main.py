@@ -57,6 +57,8 @@ PRODUCTION_OFFLINE_S = 5.0  # authenticated phase 3 rooms send one-second heartb
 PRODUCTION_SUSPECT_S = 3.0
 RESOURCE_STALE_S = 60.0     # a value older than this is reported as STALE
 POLICY_RESEND_S = 10.0      # how often the blocked-node list is re-sent to the gateway
+POLICY_FAST_RESEND_S = 2.0  # fast retry until gateway reports security_ready
+SCAN_INTERVAL_S = 5.0       # active scan interval while provisioned nodes are missing/offline
 COMMAND_GRACE_S = 5.0       # extra time after ttl_ms before a command is reported UNKNOWN
 MAX_TTL_MS = 10000          # contract: web command TTL maximum 10 s
 MAX_ENCODED = 600           # longest COBS frame accepted (M15 max is ~272 bytes)
@@ -148,6 +150,8 @@ link = {
     "bridge_auth_dropped": 0, "telemetry_replayed": 0, "history_drops": 0, "history_acks": 0,
 }
 _last_policy_sent = 0.0
+_last_scan_sent = 0.0
+_scan_seq = 0
 _reject_last = {}     # (node, why) -> monotonic time of last terminal message
 
 
@@ -211,6 +215,7 @@ T_POLICY, T_COMMAND, T_SELFTEST = 0xA0, 0xA1, 0xA2
 T_ADMISSION_TX = 0xA3
 T_HISTORY_ACK, T_VERIFIED_POLICY = 0xA4, 0xA5
 T_VERIFIED_COMMAND = 0xA6
+T_SCAN_REQ = 0xA7
 
 STATUS_NAMES = [
     "OK", "QUEUED", "APPLIED", "REJECTED_AUTH", "REJECTED_STALE", "REJECTED_RANGE", "EXPIRED",
@@ -541,6 +546,28 @@ def send_selftest(on):
     return send_record(T_SELFTEST, bytes([1 if on else 0]))
 
 
+def _missing_provisioned_nodes():
+    if admission is None:
+        return []
+    with lock:
+        blocked = set(registry["blocked"])
+        return sorted(
+            nid for nid in ROOM_IDS
+            if admission.provisioned(nid) and nid not in blocked and not _node_online(nodes.get(nid))
+        )
+
+
+def send_scan_request():
+    global _last_scan_sent, _scan_seq
+    if bridge_key is None:
+        return False
+    _last_scan_sent = time.monotonic()
+    with lock:
+        _scan_seq = (_scan_seq + 1) & 0xFFFFFFFF
+        payload = struct.pack(">I", _scan_seq)
+    return send_record(T_SCAN_REQ, payload + bridge_tag(b"scan", payload))
+
+
 # --------------------------------------------------------------------------
 # UART link: gateway -> UNO Q
 # --------------------------------------------------------------------------
@@ -623,6 +650,12 @@ def handle_frame(encoded):
                 if response is not None:
                     reply = mac + response
                     send_record(T_ADMISSION_TX, reply if bridge_key is None else reply + bridge_tag(b"admission", reply))
+                    opcode = response[0]
+                    node_id = struct.unpack_from(">H", response, 1)[0]
+                    if opcode == 2:
+                        add_event("INFO", f"Admission challenge sent to node {node_id}.")
+                    elif opcode == 4:
+                        add_event("INFO", f"Node {node_id} admitted by H01; awaiting telemetry.")
         return
     domains = {T_VERIFIED_TELEMETRY: b"telemetry", T_VERIFIED_HISTORY: b"history",
                T_VERIFIED_STATUS: b"status", T_VERIFIED_RESULT: b"result"}
@@ -657,6 +690,7 @@ def handle_frame(encoded):
             gateway["online"] = True
             add_event("INFO", "Gateway ESP link is up (UART D0/D1).")
             send_policy()
+            send_scan_request()
         if handler is None:
             link["unknown_type"] += 1
             return
@@ -744,6 +778,7 @@ def h_hello(msg):
     gateway["boot"] = _u64_text(msg, "boot")
     add_event("INFO", f"Gateway started ({gateway['fw'] or 'unknown firmware'}, boot {gateway['boot']}).")
     send_policy()
+    send_scan_request()
 
 
 def h_gw(msg):
@@ -1081,6 +1116,8 @@ def api_health():
                 "selftest": gateway["selftest"],
                 "radio": gateway["stats"],
             },
+            "provisioned_nodes": sorted(n for n in ROOM_IDS if admission is not None and admission.provisioned(n)),
+            "missing_nodes": _missing_provisioned_nodes(),
             "link": dict(link),
         }
 
@@ -1284,6 +1321,16 @@ async def api_selftest(request: Request):
     return {"selftest_requested": on}
 
 
+def api_scan():
+    if not _gateway_online():
+        return _error(503, "gateway ESP is offline")
+    send_policy()
+    send_scan_request()
+    missing = _missing_provisioned_nodes()
+    add_event("INFO", "Manual scan for new nodes sent to the gateway.")
+    return {"scan_requested": True, "missing_nodes": missing}
+
+
 ui.expose_api("GET", "/api/v1/health", api_health)
 ui.expose_api("GET", "/api/v1/rooms", api_rooms)
 ui.expose_api("GET", "/api/v1/snapshot", api_snapshot)
@@ -1293,6 +1340,7 @@ ui.expose_api("POST", "/api/v1/commands", api_post_command)
 ui.expose_api("GET", "/api/v1/commands/{command_id}", api_get_command)
 ui.expose_api("POST", "/api/v1/admin/nodes/{node_id}/approve", api_approve)
 ui.expose_api("POST", "/api/v1/admin/nodes/{node_id}/revoke", api_revoke)
+ui.expose_api("POST", "/api/v1/admin/scan", api_scan)
 ui.expose_api("GET", "/api/v1/gateway/log", api_gateway_log)
 ui.expose_api("POST", "/api/v1/gateway/selftest", api_selftest)
 
@@ -1316,8 +1364,13 @@ def housekeeping():
             if cmd["status"] == "QUEUED" and now > cmd["deadline"]:
                 cmd.update(status="UNKNOWN", detail="no result from the room node before the deadline", updated=time.time())
                 add_event("WARN", f"Command {cmd['command_id'][:8]} on {cmd['resource_id']}: no result (UNKNOWN).")
-    if online and time.monotonic() - _last_policy_sent > POLICY_RESEND_S:
-        send_policy()
+    if online:
+        now_mono = time.monotonic()
+        policy_interval = POLICY_RESEND_S if gateway["security_ready"] else POLICY_FAST_RESEND_S
+        if now_mono - _last_policy_sent >= policy_interval:
+            send_policy()
+        if _missing_provisioned_nodes() and now_mono - _last_scan_sent >= SCAN_INTERVAL_S:
+            send_scan_request()
 
 
 load_registry()

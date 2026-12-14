@@ -25,13 +25,14 @@ constexpr uint16_t kBridge = elec520::net::Bridge;
 constexpr uint16_t kFirstRoom = elec520::net::FirstRoom;
 constexpr size_t kRooms = elec520::net::RoomCount;
 constexpr uint32_t kStatusPeriodMs = 2000;
+constexpr uint32_t kScanPeriodMs = 3000;
 constexpr uint32_t kAdmissionWindowMs = 42000;
 constexpr uint32_t kRelayIntervalMs = 500;
 constexpr size_t kMacSize = 6;
 constexpr size_t kTranscriptSize = 40;
 constexpr size_t kAdmissionRecordSize = 73;
 constexpr size_t kTagSize = 32;
-constexpr char kFirmware[] = "G01 final-5n";
+constexpr char kFirmware[] = "G01 final-5n-scan";
 constexpr char kAdmissionDomain[] = "ELEC520 bridge admission v1";
 constexpr char kPolicyDomain[] = "ELEC520 bridge policy v1";
 constexpr char kStorageDomain[] = "ELEC520 bridge storage v1";
@@ -40,6 +41,7 @@ constexpr char kHistoryDomain[] = "ELEC520 bridge history v1";
 constexpr char kStatusDomain[] = "ELEC520 bridge status v1";
 constexpr char kCommandDomain[] = "ELEC520 bridge command v1";
 constexpr char kResultDomain[] = "ELEC520 bridge result v1";
+constexpr char kScanDomain[] = "ELEC520 bridge scan v1";
 
 enum : uint8_t {
     Hello = 0x20,
@@ -55,6 +57,7 @@ enum : uint8_t {
     StorageAck = 0xa4,
     Policy = 0xa5,
     VerifiedCommand = 0xa6,
+    ScanReq = 0xa7,
 };
 
 enum : uint8_t { AdmissionHello = 1, Challenge = 2, Proof = 3, Grant = 4 };
@@ -68,6 +71,7 @@ struct Admission {
     bool forwardedProof = false;
     bool granted = false;
     bool replyPending = false;
+    bool viaEspNow = false;
     uint8_t transcript[kTranscriptSize]{};
     uint8_t reply[kMacSize + kAdmissionRecordSize]{};
 };
@@ -107,6 +111,7 @@ uint16_t blockedMask = 0;
 uint32_t policyRevision = 0;
 uint32_t lastStatus = 0;
 uint32_t lastMembership = 0;
+uint32_t lastScan = 0;
 uint32_t txSequence = 0;
 uint32_t radioReceived = 0;
 uint32_t accepted = 0;
@@ -213,7 +218,31 @@ bool remember(uint16_t node, Device& device) {
     return true;
 }
 
-void applyPolicy(const Envelope& message) {
+uint8_t currentMembersMask() {
+    uint8_t members = 0;
+    for (size_t i = 0; i < kRooms; ++i) {
+        const uint16_t node = kFirstRoom + i;
+        if (devices[i].admitted && !isBlocked(node)) {
+            members |= elec520::net::roomBit(node);
+        }
+    }
+    return members;
+}
+
+void scanPeers(uint32_t now) {
+    if (!networkReady || !havePolicy || !hostKeyReady) return;
+    for (size_t i = 0; i < kRooms; ++i) {
+        const uint16_t node = kFirstRoom + i;
+        if (!devices[i].paired || isBlocked(node)) continue;
+        primary.send(node, elec520::net::BootAnnounce, nullptr, 0);
+        primary.send(node, elec520::net::Heartbeat, nullptr, 0);
+        if (!devices[i].admitted || !primary.online(node, now)) {
+            primary.send(node, elec520::net::ScanProbe, nullptr, 0);
+        }
+    }
+}
+
+void applyPolicy(const Envelope& message, uint32_t now) {
     if (message.size < 5 + kTagSize) return;
     const auto* data = message.payload.data();
     const size_t count = data[4];
@@ -226,22 +255,28 @@ void applyPolicy(const Envelope& message) {
             mask |= uint16_t{1} << (node - kFirstRoom);
         }
     }
-    if (havePolicy && revision <= policyRevision) return;
+    if (havePolicy && revision < policyRevision) return;
+    if (havePolicy && revision == policyRevision && mask == blockedMask) return;
     uint8_t saved[6];
     put32(saved, revision);
     put16(saved + 4, mask);
     if (!trustReady || trust.putBytes("policy", saved, sizeof(saved)) != sizeof(saved)) return;
+    const bool firstPolicy = !havePolicy;
     havePolicy = true;
     policyRevision = revision;
     blockedMask = mask;
     for (size_t i = 0; i < kRooms; ++i) {
         if (isBlocked(kFirstRoom + i)) devices[i].pending = {};
     }
+    if (firstPolicy) {
+        scanPeers(now);
+        lastScan = now;
+    }
 }
 
 void admissionFromHost(const Envelope& message, uint32_t now) {
     constexpr size_t kReplySize = kMacSize + kAdmissionRecordSize;
-    if (!loraReady || !havePolicy || !authentic(message, kAdmissionDomain, kReplySize)) return;
+    if (!havePolicy || !authentic(message, kAdmissionDomain, kReplySize)) return;
     const uint8_t* data = message.payload.data();
     const uint8_t opcode = data[kMacSize];
     const uint8_t* transcript = data + kMacSize + 1;
@@ -276,7 +311,72 @@ void admissionFromHost(const Envelope& message, uint32_t now) {
         return;
     }
     std::memcpy(pending.reply, data, kReplySize);
-    pending.replyPending = true;
+    const bool sentEsp =
+        networkReady && primary.send(node, elec520::net::AdmissionDown, pending.reply, kReplySize);
+    if (opcode == Grant && networkReady) {
+        const uint8_t membership[] = {currentMembersMask(), static_cast<uint8_t>(blockedMask)};
+        primary.send(node, elec520::net::Membership, membership, sizeof(membership));
+    }
+    pending.replyPending = loraReady && (!sentEsp || !pending.viaEspNow);
+}
+
+bool handleAdmissionUp(const uint8_t* data, size_t length, uint32_t now, bool viaEspNow) {
+    constexpr size_t kHelloSize = kMacSize + 19;
+    constexpr size_t kProofSize = kMacSize + kAdmissionRecordSize;
+    if (length != kHelloSize && length != kProofSize) return false;
+    const uint8_t* record = data + kMacSize;
+    const uint16_t node = get16(record + 1);
+    const bool hello = length == kHelloSize && record[0] == AdmissionHello;
+    const bool proof = length == kProofSize && record[0] == Proof;
+    Device* device = deviceFor(node);
+    if ((!hello && !proof) || !hostKeyReady || !havePolicy || !device || isBlocked(node) ||
+        std::memcmp(device->mac, data, kMacSize) != 0) {
+        ++rejected;
+        return false;
+    }
+    Admission& pending = device->pending;
+    if (hello) {
+        const uint64_t boot = readBe(record + 3, 8);
+        const uint64_t request = readBe(record + 11, 8);
+        if (!boot || !request) return false;
+        if (!pending.request || now - pending.started >= kAdmissionWindowMs) {
+            pending = {};
+            pending.boot = boot;
+            pending.request = request;
+            pending.started = now;
+            pending.lastRelay = now - kRelayIntervalMs;
+            pending.viaEspNow = viaEspNow;
+        } else if (pending.boot != boot || pending.request != request) {
+            return false;
+        }
+    } else if (!pending.hasChallenge || now - pending.started >= kAdmissionWindowMs ||
+               std::memcmp(record + 1, pending.transcript, kTranscriptSize) != 0) {
+        return false;
+    }
+    pending.viaEspNow = pending.viaEspNow || viaEspNow;
+    if (now - pending.lastRelay < kRelayIntervalMs) return true;
+    pending.lastRelay = now;
+    if (proof && pending.granted) {
+        const bool sentEsp =
+            viaEspNow && networkReady &&
+            primary.send(node, elec520::net::AdmissionDown, pending.reply, sizeof(pending.reply));
+        if (sentEsp) {
+            const uint8_t membership[] = {currentMembersMask(), static_cast<uint8_t>(blockedMask)};
+            primary.send(node, elec520::net::Membership, membership, sizeof(membership));
+        }
+        pending.replyPending = loraReady && (!sentEsp || !viaEspNow);
+        return true;
+    }
+    Envelope message;
+    message.type = AdmissionIn;
+    message.size = length;
+    std::copy_n(data, length, message.payload.begin());
+    if (queueOutput(message, kAdmissionDomain)) {
+        ++admissionRelayed;
+        if (proof) pending.forwardedProof = true;
+        return true;
+    }
+    return false;
 }
 
 void radioAdmission(uint32_t now) {
@@ -298,49 +398,14 @@ void radioAdmission(uint32_t now) {
 
     const uint8_t* record = data + kMacSize;
     const uint16_t node = get16(record + 1);
-    const bool hello = length == kHelloSize && record[0] == AdmissionHello;
-    const bool proof = length == kProofSize && record[0] == Proof;
-    Device* device = deviceFor(node);
+    const Device* device = deviceFor(node);
     uint8_t expected[kRadioTag];
-    if ((!hello && !proof) || !hostKeyReady || !havePolicy || !device || isBlocked(node) ||
-        std::memcmp(device->mac, data, kMacSize) != 0 ||
-        !primary.admissionTag(node, data, length, expected) ||
+    if (!device || !primary.admissionTag(node, data, length, expected) ||
         !equalTag(expected, data + length, kRadioTag)) {
         ++rejected;
         return;
     }
-    Admission& pending = device->pending;
-    if (hello) {
-        const uint64_t boot = readBe(record + 3, 8);
-        const uint64_t request = readBe(record + 11, 8);
-        if (!boot || !request) return;
-        if (!pending.request || now - pending.started >= kAdmissionWindowMs) {
-            pending = {};
-            pending.boot = boot;
-            pending.request = request;
-            pending.started = now;
-            pending.lastRelay = now - kRelayIntervalMs;
-        } else if (pending.boot != boot || pending.request != request) {
-            return;
-        }
-    } else if (!pending.hasChallenge || now - pending.started >= kAdmissionWindowMs ||
-               std::memcmp(record + 1, pending.transcript, kTranscriptSize) != 0) {
-        return;
-    }
-    if (now - pending.lastRelay < kRelayIntervalMs) return;
-    pending.lastRelay = now;
-    if (proof && pending.granted) {
-        pending.replyPending = true;
-        return;
-    }
-    Envelope message;
-    message.type = AdmissionIn;
-    message.size = length;
-    std::copy_n(data, length, message.payload.begin());
-    if (queueOutput(message, kAdmissionDomain)) {
-        ++admissionRelayed;
-        if (proof) pending.forwardedProof = true;
-    }
+    (void)handleAdmissionUp(data, length, now, false);
 }
 
 void sendAdmissionReply(uint32_t now) {
@@ -427,6 +492,19 @@ void forwardCommand(const Envelope& message, uint32_t now) {
 void receivePeer(const PeerMessage& peer, uint32_t now) {
     ++radioReceived;
     Device* device = deviceFor(peer.node);
+    if (peer.kind == elec520::net::AdmissionUp) {
+        if ((peer.len != kMacSize + 19 && peer.len != kMacSize + kAdmissionRecordSize) ||
+            !device || isBlocked(peer.node) ||
+            std::memcmp(device->mac, peer.data, kMacSize) != 0 ||
+            get16(peer.data + kMacSize + 1) != peer.node) {
+            ++rejected;
+            return;
+        }
+        if (handleAdmissionUp(peer.data, peer.len, now, true)) {
+            ++accepted;
+        }
+        return;
+    }
     if (!device || !device->admitted || isBlocked(peer.node)) {
         ++rejected;
         return;
@@ -480,10 +558,16 @@ void processUart(const Envelope& message, uint32_t now) {
             admissionFromHost(message, now);
             break;
         case Policy:
-            applyPolicy(message);
+            applyPolicy(message, now);
             break;
         case VerifiedCommand:
             forwardCommand(message, now);
+            break;
+        case ScanReq:
+            if (authentic(message, kScanDomain, 4)) {
+                scanPeers(now);
+                lastScan = now;
+            }
             break;
         case StorageAck: {
             if (!authentic(message, kStorageDomain, 14)) return;
@@ -526,21 +610,41 @@ void setup() {
 
     trustReady = trust.begin("elec-bridge", false);
     if (trustReady) {
-        if (trust.getBytesLength("host-key") == sizeof(hostKey) &&
-            trust.getBytes("host-key", hostKey, sizeof(hostKey)) == sizeof(hostKey) &&
-            std::any_of(std::begin(hostKey), std::end(hostKey), [](uint8_t b) { return b != 0; })) {
-            hostKeyReady = true;
-        } else if (std::any_of(std::begin(elec520::keys::kBridgeHostKey),
-                               std::end(elec520::keys::kBridgeHostKey),
-                               [](uint8_t b) { return b != 0; })) {
-            std::memcpy(hostKey, elec520::keys::kBridgeHostKey, sizeof(hostKey));
-            hostKeyReady = true;
-        }
-        uint8_t saved[6];
-        havePolicy = trust.getBytes("policy", saved, sizeof(saved)) == sizeof(saved);
-        if (havePolicy) {
-            policyRevision = get32(saved);
-            blockedMask = get16(saved + 4);
+        const bool keyRotated = trust.getUInt("keyGen", 0) != elec520::keys::kKeyGeneration;
+        if (keyRotated) {
+            trust.remove("policy");
+            trust.remove("host-key");
+            for (size_t i = 0; i < kRooms; ++i) {
+                char key[] = "peer0";
+                key[4] += static_cast<char>(i);
+                trust.remove(key);
+            }
+            if (std::any_of(std::begin(elec520::keys::kBridgeHostKey),
+                            std::end(elec520::keys::kBridgeHostKey),
+                            [](uint8_t b) { return b != 0; })) {
+                std::memcpy(hostKey, elec520::keys::kBridgeHostKey, sizeof(hostKey));
+                trust.putBytes("host-key", hostKey, sizeof(hostKey));
+                hostKeyReady = true;
+            }
+            trust.putUInt("keyGen", elec520::keys::kKeyGeneration);
+        } else {
+            if (trust.getBytesLength("host-key") == sizeof(hostKey) &&
+                trust.getBytes("host-key", hostKey, sizeof(hostKey)) == sizeof(hostKey) &&
+                std::any_of(std::begin(hostKey), std::end(hostKey), [](uint8_t b) { return b != 0; })) {
+                hostKeyReady = true;
+            } else if (std::any_of(std::begin(elec520::keys::kBridgeHostKey),
+                                   std::end(elec520::keys::kBridgeHostKey),
+                                   [](uint8_t b) { return b != 0; })) {
+                std::memcpy(hostKey, elec520::keys::kBridgeHostKey, sizeof(hostKey));
+                trust.putBytes("host-key", hostKey, sizeof(hostKey));
+                hostKeyReady = true;
+            }
+            uint8_t saved[6];
+            havePolicy = trust.getBytes("policy", saved, sizeof(saved)) == sizeof(saved);
+            if (havePolicy) {
+                policyRevision = get32(saved);
+                blockedMask = get16(saved + 4);
+            }
         }
     }
 
@@ -557,8 +661,9 @@ void setup() {
     }
 
     sendHello();
-    Serial.printf("[BOOT] node=G01 id=%u boot=%llu espnow_ready=%d lora_ready=%d lora_ver=%02x host_key_ready=%d\n",
+    Serial.printf("[BOOT] node=G01 id=%u boot=%llu key_gen=%08lx espnow_ready=%d lora_ready=%d lora_ver=%02x host_key_ready=%d\n",
                   unsigned(kBridge), static_cast<unsigned long long>(primary.boot()),
+                  static_cast<unsigned long>(primary.keyGeneration()),
                   networkReady, loraReady, unsigned(fallback.version()), hostKeyReady);
 }
 
@@ -581,20 +686,26 @@ void loop() {
         }
         if (havePolicy && hostKeyReady && now - lastMembership >= 1000) {
             lastMembership = now;
-            uint8_t members = 0;
-            for (size_t i = 0; i < kRooms; ++i) {
-                const uint16_t node = kFirstRoom + i;
-                if (devices[i].admitted && !isBlocked(node)) {
-                    members |= elec520::net::roomBit(node);
-                }
-            }
-            const uint8_t membership[] = {members, static_cast<uint8_t>(blockedMask)};
+            const uint8_t membership[] = {currentMembersMask(), static_cast<uint8_t>(blockedMask)};
             for (size_t i = 0; i < kRooms; ++i) {
                 if (devices[i].paired) {
                     primary.send(kFirstRoom + i, elec520::net::Membership,
                                  membership, sizeof(membership));
                 }
             }
+        }
+        if (havePolicy && hostKeyReady && now - lastScan >= kScanPeriodMs) {
+            lastScan = now;
+            bool needScan = false;
+            for (size_t i = 0; i < kRooms; ++i) {
+                const uint16_t node = kFirstRoom + i;
+                if (devices[i].paired && !isBlocked(node) &&
+                    (!devices[i].admitted || !primary.online(node, now))) {
+                    needScan = true;
+                    break;
+                }
+            }
+            if (needScan) scanPeers(now);
         }
     }
     if (loraReady) {

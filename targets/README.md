@@ -41,6 +41,12 @@ $cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resourc
 & $cli upload  --fqbn esp32:esp32:esp32 -p COM11 --input-dir "$env:TEMP\elec520_n01"
 ```
 
+## Key Rotation, Automatic NVS Sync, and Node Discovery
+
+- **Automatic NVS Key-Generation Sync (`kKeyGeneration`):** Every generated `device_keys.h` carries a 32-bit `kKeyGeneration` hash of the active key set. On boot, `PeerLink` (`N01`–`N05`, `G01`), `RoomNetwork` (`N01`–`N05`), and `G01` (`elec-bridge`) compare NVS `"keyGen"` against `kKeyGeneration` and automatically overwrite stale NVS keys, admission state, and stale policies while preserving monotonic boot counters.
+- **Dual ESP-NOW + LoRa Admission:** Room nodes perform the 4-way H01 HMAC `HELLO -> CHALLENGE -> PROOF -> GRANT` admission handshake directly over encrypted ESP-NOW (`AdmissionUp`/`AdmissionDown`) whenever `G01` is online, with automatic LoRa fallback when ESP-NOW is unavailable.
+- **Active Node Scanning (`H01` <-> `G01`):** `H01` sends signed `T_SCAN_REQ` (`0xA7`) frames every `5 s` while any provisioned node (`257`–`261`) is offline or unadmitted (plus on-demand via the Network page's **Scan for nodes** button). `G01` actively probes paired peers (`BootAnnounce` + `Heartbeat` + `ScanProbe`) every `3 s` until all provisioned nodes are admitted and online.
+
 ## Deploying to Arduino UNO Q (`H01`)
 
-Import `targets/H01/AetherDashboardApp_Final.zip` in Arduino App Lab (or via `arduino-app-cli app import`). The archive already includes `keys/admission_roster.json` and `keys/bridge_key.txt`, which `python/main.py` loads automatically when `ELEC520_ADMISSION_FILE` / `ELEC520_BRIDGE_KEY_FILE` are not overridden.
+Import `targets/H01/AetherDashboardApp_Final.zip` in Arduino App Lab (or via `arduino-app-cli app import`). The archive already includes the rotated `keys/admission_roster.json` and `keys/bridge_key.txt`, which `python/main.py` loads automatically when `ELEC520_ADMISSION_FILE` / `ELEC520_BRIDGE_KEY_FILE` are not overridden.

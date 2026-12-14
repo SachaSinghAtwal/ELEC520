@@ -24,6 +24,8 @@ const icons = {
   humidity: 'M12 3c-2 4-7 8.5-7 12a7 7 0 0 0 14 0c0-3.5-5-8-7-12ZM8 15c0 2 1 3 3 4',
   pressure: 'M4 18a9 9 0 1 1 16 0H4Zm8-3 4-5M7 12h.01M12 8h.01',
   soil: 'M3 19h18M12 19V9M12 14C7 14 4 11 4 6c5 0 8 3 8 8Zm0-2c0-4 3-7 8-7 0 5-3 7-8 7Z',
+  water_level: 'M3 16c2.5-1.5 4.5-1.5 7 0s4.5 1.5 7 0 2.5-1.5 4 0M3 20c2.5-1.5 4.5-1.5 7 0s4.5 1.5 7 0 2.5-1.5 4 0M12 3v7m0 0-3-3m3 3 3-3',
+  co2: 'M7 18h10a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.2 8.5 4.5 4.5 0 0 0 7 18Z',
   light: 'M9 18h6m-5 3h4M9 15v-1c-1.8-1.1-3-2.7-3-5a6 6 0 0 1 12 0c0 2.3-1.2 3.9-3 5v1Z',
   window: 'M4 4h16v16H4zM12 4v16M4 12h16',
   check: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm-4-10 3 3 5-6',
@@ -79,10 +81,16 @@ function description(room) {
   const valid = room.resources.filter(resource => fresh(room, resource));
   const light = valid.find(resource => resource.kind === 'light');
   const temp = valid.find(resource => resource.kind === 'temperature');
+  const water = valid.find(resource => resource.kind === 'water_level');
+  const lux = valid.find(resource => resource.kind === 'illuminance');
+  const co2 = valid.find(resource => resource.kind === 'co2');
   const window = valid.find(isOpen);
   const notes = [];
   if (light) notes.push(light.value > (light.min ?? 0) ? 'Light on' : 'Light off');
   if (temp) notes.push(fmt(scaled(temp)) + ' ' + temp.unit);
+  if (water) notes.push('Water ' + fmt(scaled(water)) + '%');
+  if (lux) notes.push(fmt(scaled(lux)) + ' lx');
+  if (co2) notes.push(fmt(scaled(co2)) + ' ppm CO2');
   if (window) notes.push(window.value ? 'Window open' : 'Window closed');
   if (notes.length) return notes.join(' · ');
   return room.resources.length ? 'Open room for device details' : 'Awaiting device readings';
@@ -117,8 +125,9 @@ export function overview() {
     metric('Avg. indoor temperature', 'temperature', mean, temperatures.length ? temperatures.length + ' reporting sensor' + (temperatures.length === 1 ? '' : 's') : 'No current readings', temperatures.length ? '°C' : '') +
     metric('Active lights', 'light', lights, lightNote) +
     metric('Open windows', 'window', windows, windows === '—' ? 'No window contact feedback' : windowNote));
-  put('#overview-rooms', state.rooms.slice(0, 4).map(room =>
-    `<a class="list-row" href="${esc(roomLink(room))}" data-focus="room-${esc(room.room_id)}">${tile(room.node_id === 259 ? 'environment' : 'rooms')}
+  const roomIcon = id => id === 259 ? 'environment' : id === 260 ? 'water_level' : id === 261 ? 'temperature' : 'rooms';
+  put('#overview-rooms', state.rooms.map(room =>
+    `<a class="list-row" href="${esc(roomLink(room))}" data-focus="room-${esc(room.room_id)}">${tile(roomIcon(room.node_id))}
       <span class="row-copy"><strong>${esc(room.label)}</strong><span class="muted">${esc(description(room))}</span></span>
       ${status(liveRoomStatus(room))}${icon('arrow')}</a>`).join('') || empty('Rooms appear when devices report to the controller.'));
   const alerts = [];
@@ -263,23 +272,30 @@ export function automation() {
       'Enablement and override state are unavailable from the current room telemetry.'}</p></div><span class="status" data-tone="${overrides.some(({ resource }) => resource.value) ? 'warn' : 'neutral'}">${overrides.length ? 'Reported override' : 'Unavailable'}</span></div>`);
 }
 
-const known = [[257, 'N01', 'Room A · WROOM'], [258, 'N02', 'Room B · WROOM'], [259, 'N03', 'Environment node']];
+const known = [
+  [257, 'N01', 'Room A · WROOM'],
+  [258, 'N02', 'Room B · WROOM'],
+  [259, 'N03', 'Environment node'],
+  [260, 'N04', 'Water level & light'],
+  [261, 'N05', 'Temperature & CO2']
+];
 const gatewayStatus = () => state.connected ? (state.health.gateway.online ? 'online' : 'offline') : 'unavailable';
 
 function topology() {
   const wired = tone(gatewayStatus());
-  return `<svg role="img" aria-label="H01 UNO Q connects by UART to G01. The configured ESP-NOW design links N03 directly to N01 and N02 and routes telemetry to G01. Peer paths are not monitored individually." viewBox="0 0 560 310">
-    <path class="link ${wired}" d="M260 51h40"/>
-    <path class="link configured" fill="none" d="M385 80v28H280m0 0H97v143m288-143h78v143m-183-143v35m0 56-183 52m183-52 183 52"/>
-    <text class="annotation" x="280" y="20">UART · D0/D1</text>
-    <text class="annotation" x="280" y="132">ESP-NOW uplink</text>
-    <text class="annotation" x="280" y="245">Direct sensor peers</text>
-    <rect x="90" y="24" width="170" height="56" rx="11"/><text x="175" y="50">H01 · Arduino UNO Q</text><text class="annotation" x="175" y="67">Dashboard and admission</text>
-    <rect x="300" y="24" width="170" height="56" rx="11"/><text x="385" y="50">G01 · XIAO ESP32-C6</text><text class="annotation" x="385" y="67">Radio gateway</text>
-    <rect x="195" y="143" width="170" height="56" rx="11"/><text x="280" y="167">N03 · Environment</text><text class="annotation" x="280" y="184">Sensor and backup peer</text>
-    <rect x="12" y="251" width="170" height="48" rx="11"/><text x="97" y="280">N01 · WROOM</text>
-    <rect x="378" y="251" width="170" height="48" rx="11"/><text x="463" y="280">N02 · WROOM</text>
-  </svg><p>Dashed lines show configured ESP-NOW paths. Individual radio links and LoRa fallback activity are unavailable in the live feed.</p>`;
+  return `<svg role="img" aria-label="H01 UNO Q connects by UART to G01. G01 communicates over ESP-NOW and LoRa with N01 through N05." viewBox="0 0 600 330">
+    <path class="link ${wired}" d="M265 48h70"/>
+    <path class="link configured" fill="none" d="M415 76v28H90v130m325-130h-115v32m115-32h100v130m-215-130H195v130m105 54 0 0m-210-32h105m105-44L90 234m210-44 215 44"/>
+    <text class="annotation" x="300" y="20">UART · D0/D1</text>
+    <text class="annotation" x="300" y="98">ESP-NOW / LoRa uplink</text>
+    <rect x="95" y="22" width="170" height="52" rx="11"/><text x="180" y="45">H01 · Arduino UNO Q</text><text class="annotation" x="180" y="62">Dashboard and admission</text>
+    <rect x="335" y="22" width="170" height="52" rx="11"/><text x="420" y="45">G01 · XIAO ESP32-C6</text><text class="annotation" x="420" y="62">Radio gateway</text>
+    <rect x="215" y="136" width="170" height="52" rx="11"/><text x="300" y="159">N03 · Environment</text><text class="annotation" x="300" y="176">Sensor and backup peer</text>
+    <rect x="15" y="234" width="106" height="48" rx="10"/><text x="68" y="262">N01 · Room A</text>
+    <rect x="131" y="234" width="106" height="48" rx="10"/><text x="184" y="262">N02 · Room B</text>
+    <rect x="355" y="234" width="110" height="48" rx="10"/><text x="410" y="262">N04 · Water</text>
+    <rect x="475" y="234" width="110" height="48" rx="10"/><text x="530" y="262">N05 · Temp</text>
+  </svg><p>Dashed lines show configured ESP-NOW and LoRa fallback paths across all five field nodes.</p>`;
 }
 const device = (name, label, connection) => `<div class="list-row">${icon('board')}<div class="row-copy"><strong>${esc(name)}</strong><span class="muted">${esc(label)}</span></div>${status(connection)}</div>`;
 export function network() {
@@ -287,6 +303,8 @@ export function network() {
   const link = state.connected ? state.health.link : {};
   const role = state.connected ? state.health.role : '';
   const connection = gatewayStatus();
+  const scanButton = $('#scan-nodes');
+  if (scanButton) scanButton.disabled = connection !== 'online';
   put('#network-metrics', metric('Gateway link', 'radio', labelStatus(connection), gateway ? 'Last message · ' + age(gateway.age_ms) : 'Controller data unavailable', '', tone(connection)) +
     metric('Gateway security', 'check', gateway?.online && gateway.security_ready != null ? (gateway.security_ready ? 'Ready' : 'Unavailable') : 'Unknown',
       'Reported security module state', '', gateway?.online && gateway.security_ready ? 'good' : '') +

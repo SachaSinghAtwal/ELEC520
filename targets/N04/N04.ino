@@ -97,12 +97,13 @@ void printStatus(uint32_t now) {
     char macStr[18];
     formatMac(network.link().localMac(), macStr);
     Serial.printf(
-        "[STATUS] node=%u mac=%s boot=%llu espnow_ready=%d espnow_paused=%d "
+        "[STATUS] node=%u mac=%s boot=%llu key_gen=%08lx espnow_ready=%d espnow_paused=%d "
         "peer=%u peer_online=%d peer_boot=%llu admitted=%d allowed=%d join_key_ready=%d "
         "lora_ready=%d lora_ver=%02x lora_mode=%02x esp_tx=%lu esp_rx=%lu "
         "lora_tx=%lu lora_tx_done=%lu lora_rx=%lu auth_rej=%lu "
         "water_centi_pct=%ld light_lx=%d\n",
         unsigned(kLocalNodeId), macStr, static_cast<unsigned long long>(network.boot()),
+        static_cast<unsigned long>(network.link().keyGeneration()),
         network.ready(), network.link().espNowPaused(), unsigned(kPeerNodeId),
         network.link().online(kPeerNodeId, now),
         static_cast<unsigned long long>(network.link().peerBoot(kPeerNodeId)),
@@ -174,9 +175,10 @@ void setup() {
 
     char macStr[18];
     formatMac(network.link().localMac(), macStr);
-    Serial.printf("[BOOT] node=%s id=%u mac=%s boot=%llu espnow_ready=%d key_src=%s join_src=%s lora_ready=%d lora_ver=%02x lora_mode=%02x\n",
+    Serial.printf("[BOOT] node=%s id=%u mac=%s boot=%llu key_gen=%08lx espnow_ready=%d key_src=%s join_src=%s lora_ready=%d lora_ver=%02x lora_mode=%02x\n",
                   kNodeName, unsigned(kLocalNodeId), macStr,
                   static_cast<unsigned long long>(network.boot()),
+                  static_cast<unsigned long>(network.link().keyGeneration()),
                   network.ready(), network.link().usingNvsKeys() ? "nvs" : "header",
                   network.usingNvsJoinKey() ? "nvs" : "header",
                   network.radio().ready(), unsigned(network.radio().version()),

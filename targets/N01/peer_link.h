@@ -28,12 +28,14 @@ public:
     static constexpr size_t kMaxPeers = 5;
 
     bool begin(uint16_t node, const uint8_t staticPmk[16],
-               const elec520::keys::PeerKeyEntry* staticPeers, size_t staticPeerCount);
+               const elec520::keys::PeerKeyEntry* staticPeers, size_t staticPeerCount,
+               uint32_t keyGeneration = elec520::keys::kKeyGeneration);
     bool poll(PeerMessage& message);
     bool send(uint16_t dst, uint8_t kind, const uint8_t* data, size_t len, bool forceLoRa = false);
     void tick(uint32_t now);
 
     uint64_t boot() const { return boot_; }
+    uint32_t keyGeneration() const { return keyGeneration_; }
     const uint8_t* localMac() const { return localMac_; }
     bool usingNvsKeys() const { return usingNvsKeys_; }
     bool peerMac(uint16_t node, uint8_t mac[6]) const;
@@ -80,6 +82,7 @@ private:
     Peer peers_[kMaxPeers]{};
     QueueHandle_t queue_ = nullptr;
     uint16_t node_ = 0;
+    uint32_t keyGeneration_ = 0;
     uint64_t boot_ = 0;
     uint32_t sequence_ = 0;
     uint32_t announce_ = 0;

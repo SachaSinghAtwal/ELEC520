@@ -139,10 +139,11 @@ void setup() {
         {kLoRaSck, kLoRaMiso, kLoRaMosi, kLoRaCs, kLoRaReset}, kEnableLoRa);
 
     const uint8_t* mac = network.link().localMac();
-    Serial.printf("[BOOT] node=%s id=%u mac=%02x:%02x:%02x:%02x:%02x:%02x boot=%llu servo_ready=%d lora_ready=%d lora_ver=%02x\n",
+    Serial.printf("[BOOT] node=%s id=%u mac=%02x:%02x:%02x:%02x:%02x:%02x boot=%llu key_gen=%08lx servo_ready=%d lora_ready=%d lora_ver=%02x\n",
                   kNodeName, unsigned(kLocalNodeId), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
-                  static_cast<unsigned long long>(network.boot()), servoReady,
-                  network.radio().ready(), unsigned(network.radio().version()));
+                  static_cast<unsigned long long>(network.boot()),
+                  static_cast<unsigned long>(network.link().keyGeneration()),
+                  servoReady, network.radio().ready(), unsigned(network.radio().version()));
 }
 
 void loop() {

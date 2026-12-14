@@ -25,7 +25,7 @@ void RoomNetwork::begin(uint16_t node, std::initializer_list<uint8_t> reservedPi
     if (!ready_) return;
 
     Preferences settings;
-    if (settings.begin("elec520", true)) {
+    if (settings.begin("elec520", false)) {
         active_ = settings.getBool("admitted", false);
         storedMembers_ = members_ = settings.getUChar("members", 0) & elec520::net::RoomMask;
         if (settings.getBytesLength("joinKey") == sizeof(secret_) &&
@@ -33,11 +33,14 @@ void RoomNetwork::begin(uint16_t node, std::initializer_list<uint8_t> reservedPi
             nonzeroBytes(secret_, sizeof(secret_))) {
             usingNvsJoinKey_ = true;
             provisioned_ = esp_wifi_get_mac(WIFI_IF_STA, mac_) == ESP_OK;
+        } else if (nonzeroBytes(elec520::keys::kJoinKey, sizeof(secret_))) {
+            std::memcpy(secret_, elec520::keys::kJoinKey, sizeof(secret_));
+            settings.putBytes("joinKey", secret_, sizeof(secret_));
+            usingNvsJoinKey_ = false;
+            provisioned_ = esp_wifi_get_mac(WIFI_IF_STA, mac_) == ESP_OK;
         }
         settings.end();
-    }
-
-    if (!provisioned_ && nonzeroBytes(elec520::keys::kJoinKey, sizeof(secret_))) {
+    } else if (nonzeroBytes(elec520::keys::kJoinKey, sizeof(secret_))) {
         std::memcpy(secret_, elec520::keys::kJoinKey, sizeof(secret_));
         usingNvsJoinKey_ = false;
         provisioned_ = esp_wifi_get_mac(WIFI_IF_STA, mac_) == ESP_OK;
@@ -48,7 +51,7 @@ void RoomNetwork::begin(uint16_t node, std::initializer_list<uint8_t> reservedPi
     }
 
     started_ = millis();
-    lastAdmission_ = started_ + static_cast<uint32_t>(node - 257) * 1900;
+    lastAdmission_ = started_ - 2000u + static_cast<uint32_t>(node - 257) * 300u;
 }
 
 bool RoomNetwork::tag(uint8_t purpose, const uint8_t* transcript, uint8_t out[32]) {
@@ -76,13 +79,45 @@ void RoomNetwork::input(const uint8_t* data, size_t len, uint32_t now) {
         std::memcpy(proof_, data, sizeof(proof_));
         proof_[6] = 3;
         haveChallenge_ = tag('P', transcript, proof_ + 47);
+        if (haveChallenge_) lastAdmission_ = now - 8500;
     }
     if (data[6] == 4 && haveChallenge_ && std::memcmp(proof_ + 7, transcript, 40) == 0 &&
         tag('G', transcript, expected) && equalTag(expected, transcript + 40, 32)) {
         Preferences settings;
         active_ = settings.begin("elec520", false) && settings.putBool("admitted", true) == 1;
         settings.end();
+        if (active_) {
+            Serial.printf("[ADMIT] node=%u admitted=1\n", unsigned(node_));
+            if (link_.online(elec520::net::Bridge, now)) {
+                link_.send(elec520::net::Bridge, elec520::net::Heartbeat, nullptr, 0);
+            }
+        }
     }
+}
+
+bool RoomNetwork::sendAdmissionFrame(uint32_t now, bool preferEspNow) {
+    if (now - started_ >= 45000 || readBe(request_ + 10, 8) == 0) {
+        writeBe(request_, 2, node_);
+        writeBe(request_ + 2, 8, link_.boot());
+        esp_fill_random(request_ + 10, 8);
+        if (!readBe(request_ + 10, 8)) return false;
+        started_ = now;
+        haveChallenge_ = false;
+    }
+    uint8_t packet[146]{};
+    const size_t length = haveChallenge_ ? sizeof(proof_) : 25;
+    if (haveChallenge_) {
+        std::memcpy(packet, proof_, length);
+    } else {
+        std::memcpy(packet, mac_, 6);
+        packet[6] = 1;
+        std::memcpy(packet + 7, request_, sizeof(request_));
+    }
+    if (preferEspNow) {
+        return link_.send(elec520::net::Bridge, elec520::net::AdmissionUp, packet, length);
+    }
+    return link_.admissionTag(elec520::net::Bridge, packet, length, packet + length) &&
+           radio_.send(packet, length + elec520::net::AdmissionTagSize);
 }
 
 void RoomNetwork::tick(uint32_t now) {
@@ -119,33 +154,36 @@ void RoomNetwork::tick(uint32_t now) {
     }
 
     if (admissionPaused_ || !needsAdmission() || !provisioned_ ||
-        !link_.hasPeer(elec520::net::Bridge) || int32_t(now - lastAdmission_) < 8500) {
+        !link_.hasPeer(elec520::net::Bridge)) {
         return;
     }
-    if (now - started_ >= 45000 || readBe(request_ + 10, 8) == 0) {
-        writeBe(request_, 2, node_);
-        writeBe(request_ + 2, 8, link_.boot());
-        esp_fill_random(request_ + 10, 8);
-        if (!readBe(request_ + 10, 8)) return;
-        started_ = now;
-        haveChallenge_ = false;
-    }
-    const size_t length = haveChallenge_ ? sizeof(proof_) : 25;
-    if (haveChallenge_) {
-        std::memcpy(packet, proof_, length);
-    } else {
-        std::memcpy(packet, mac_, 6);
-        packet[6] = 1;
-        std::memcpy(packet + 7, request_, sizeof(request_));
-    }
-    if (link_.admissionTag(elec520::net::Bridge, packet, length, packet + length) &&
-        radio_.send(packet, length + elec520::net::AdmissionTagSize)) {
+    const bool bridgeEspOnline = link_.online(elec520::net::Bridge, now);
+    const int32_t intervalMs = bridgeEspOnline ? 2000 : 8500;
+    if (int32_t(now - lastAdmission_) < intervalMs) return;
+    if (bridgeEspOnline && sendAdmissionFrame(now, true)) {
+        lastAdmission_ = now;
+    } else if (radio_.ready() && sendAdmissionFrame(now, false)) {
         lastAdmission_ = now;
     }
 }
 
 bool RoomNetwork::poll(PeerMessage& message) {
     while (link_.poll(message)) {
+        if (message.node == elec520::net::Bridge &&
+            message.kind == elec520::net::AdmissionDown) {
+            input(message.data, message.len, millis());
+            continue;
+        }
+        if (message.node == elec520::net::Bridge &&
+            message.kind == elec520::net::ScanProbe && message.len == 0) {
+            const uint32_t now = millis();
+            if (needsAdmission()) {
+                lastAdmission_ = now - 8500;
+            } else if (allowed()) {
+                link_.send(elec520::net::Bridge, elec520::net::Heartbeat, nullptr, 0);
+            }
+            continue;
+        }
         if (message.node == elec520::net::Bridge &&
             message.kind == elec520::net::Membership && message.len == 2 &&
             !((message.data[0] | message.data[1]) & ~elec520::net::RoomMask) &&

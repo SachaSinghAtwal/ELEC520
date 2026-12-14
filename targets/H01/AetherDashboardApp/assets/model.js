@@ -3,7 +3,10 @@ export const measurements = [
   { kind: 'temperature', label: 'Temperature', icon: 'temperature' },
   { kind: 'humidity', label: 'Humidity', icon: 'humidity' },
   { kind: 'pressure', label: 'Pressure', icon: 'pressure' },
-  { kind: 'soil', label: 'Soil moisture', icon: 'soil' }
+  { kind: 'soil', label: 'Soil moisture', icon: 'soil' },
+  { kind: 'water_level', label: 'Water level', icon: 'water_level' },
+  { kind: 'illuminance', label: 'Ambient light', icon: 'light' },
+  { kind: 'co2', label: 'CO2', icon: 'co2' }
 ];
 export const delay = 2500;
 export const state = {

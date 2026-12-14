@@ -39,6 +39,9 @@ enum Kind : uint8_t {
     BackupCoordinator = 7,
     LightCommand = 8,
     LightResult = 9,
+    AdmissionUp = 10,
+    AdmissionDown = 11,
+    ScanProbe = 12,
 };
 
 constexpr uint32_t MaxCommandTtl = 10000;
