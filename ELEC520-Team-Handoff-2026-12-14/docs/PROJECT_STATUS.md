@@ -1,5 +1,7 @@
 # Project status
 
+**14 December 2026, 17:51 UTC update.** [Live dashboard](http://127.0.0.1:17000/) on H01 COM9 via G01 COM10. N01 COM11 (257) and N03 (259) both online over authenticated ESP-NOW. N01 was pre-admitted over USB. Its LoRa and servo PWM remain disabled. Earlier bench notes below are historical. Next check N01 buttons and LED with the room app. N02 needs USB repair.
+
 **14 December 2026 · ELEC520-rebuild · hardware mode.** H01 UNO Q COM3, G01 XIAO COM4 and N03 XIAO COM5. [Current wiring](HARDWARE.md). Fifteen completed tasks, one in progress and three blocked.
 
 **Live dashboard.** The [H01 UART Bench dashboard](http://127.0.0.1:17000/) is online with G01 legacy 2.1.1, self-test off. H01 v6/v7 apps and data retained. Use the clock-fixed legacy source or local build-pio/g01-uart-clock.bin after Arduino testing. [Boot 225](testing/2026-12-14-uart-ground.json) passed node 65000, APPLIED at 73% and telemetry stop/resume. The [Windows simulation](http://127.0.0.1:7080/) runs independently via ./Start-Dashboard.ps1 -Open.

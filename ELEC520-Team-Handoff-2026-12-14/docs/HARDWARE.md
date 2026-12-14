@@ -8,7 +8,8 @@ Windows enumeration on 14 December 2026 used connected PnP device and interface 
 | G01 | Seeed Studio XIAO ESP32-C6 | `303A:1001`, MI_00 USB serial COM4, MI_02 USB JTAG/serial debug, USB serial `B4:3A:45:8A:93:CC`. The ESP VID/PID identifies the chip's USB function. The supplied board label identifies the XIAO. |
 | Two wireless receivers | USB HID composite devices | Two present parent instances of `3434:D030`, ending in `5&11829d00&0&4` and `5&11829d00&0&8`. Their HID interfaces have no COM assignment. |
 | N03 | XIAO ESP32-C6 | COM5, USB 303A:1001, serial 98:A3:16:8F:CA:88 |
-| N01, N02 | ESP32-WROOM | Awaiting connection |
+| N01 | ESP32-WROOM | COM11, MAC D4:8C:49:56:E9:0C. Room 257 on G01 COM10 and H01 COM9 at 17:51 UTC. LoRa and servo PWM disabled. |
+| N02 | ESP32-WROOM | Operator reports a broken USB port and an RA-02 fitted. MAC and wiring unverified. |
 
 ## G01 to H01 UART
 

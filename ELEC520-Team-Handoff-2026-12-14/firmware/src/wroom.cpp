@@ -118,7 +118,6 @@ void updateWindow() {
 }
 
 void setup() {
-    digitalWrite(kOutputDisable, HIGH);
     pinMode(kOutputDisable, OUTPUT);
     digitalWrite(kOutputDisable, HIGH);
     pinMode(kLight, OUTPUT);

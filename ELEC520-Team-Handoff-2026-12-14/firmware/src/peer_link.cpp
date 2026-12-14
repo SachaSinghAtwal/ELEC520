@@ -81,7 +81,11 @@ bool PeerLink::begin(uint16_t node) {
     }
     if (ready) queue_ = xQueueCreate(8, sizeof(Received));
     if (queue_) active_ = this;
-    if (active_ && esp_now_register_recv_cb(receive) == ESP_OK) return true;
+    if (active_ && esp_now_register_recv_cb(receive) == ESP_OK) {
+        Serial.printf("ESP-NOW ready node=%u peers=%u station=%s channel=%d\n",
+                      unsigned(node), unsigned(index), WiFi.macAddress().c_str(), int(WiFi.channel()));
+        return true;
+    }
     active_ = nullptr;
     if (queue_) vQueueDelete(queue_);
     queue_ = nullptr;
@@ -158,7 +162,9 @@ bool PeerLink::send(uint16_t dst, uint8_t kind, const uint8_t* data, size_t len)
         memcpy(packet + 7, frame, kHeader + len + kTag);
         if (fallback_->send(packet, 7 + kHeader + len + kTag)) return true;
     }
-    return esp_now_send(peer->mac, frame, kHeader + len + kTag) == ESP_OK;
+    const auto result = esp_now_send(peer->mac, frame, kHeader + len + kTag);
+    if (!kind && result != ESP_OK) Serial.printf("ESP-NOW announce error=%d\n", int(result));
+    return result == ESP_OK;
 }
 
 bool PeerLink::acceptFallback(const uint8_t* data, size_t len) {
@@ -191,6 +197,7 @@ bool PeerLink::poll(PeerMessage& message) {
         if (!roomHmac(peer->key, frame, kHeader + len, tag) || !equalTag(tag, frame + kHeader + len, kTag)
             || senderBoot < peer->boot) continue;
         if (senderBoot > peer->boot) {
+            Serial.printf("ESP-NOW verified peer=%u\n", unsigned(source));
             peer->boot = senderBoot;
             peer->sequence = 0;
             peer->current = false;

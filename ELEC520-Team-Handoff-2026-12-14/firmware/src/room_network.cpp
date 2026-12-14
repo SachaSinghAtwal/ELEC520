@@ -11,11 +11,13 @@
 void RoomNetwork::begin(uint16_t node, std::initializer_list<uint8_t> reservedPins) {
     node_ = node;
     ready_ = link_.begin(node);
+    if (!ready_) Serial.println("Room peer setup failed");
     history_.begin(node, link_.boot(), millis(), node == elec520::net::Environment ? 3 : 2);
     if (!ready_) return;
     Preferences settings;
     if (!settings.begin("elec520", true)) return;
     active_ = settings.getBool("admitted");
+    Serial.printf("Room admitted=%d\n", int(active_));
     storedMembers_ = members_ = settings.getUChar("members") & elec520::net::RoomMask;
     provisioned_ = settings.getBytesLength("joinKey") == sizeof(secret_) &&
         settings.getBytes("joinKey", secret_, sizeof(secret_)) == sizeof(secret_) &&
