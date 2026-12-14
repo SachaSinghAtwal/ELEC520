@@ -92,6 +92,9 @@ p { color: var(--muted); }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
 .metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--s4); margin-bottom: var(--s6); }
 .metric { padding: var(--s4); min-height: 144px; }
+.environment-groups { display: grid; gap: var(--s5); margin-bottom: var(--s6); }
+.environment-group .section-heading { margin-bottom: var(--s3); }
+.environment-group .metrics { margin-bottom: 0; }
 .metric-top { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-weight: 650; font-size: 13px; }
 .icon-tile { background: var(--soft); color: var(--active); }
 .icon-tile.good { background: var(--green-soft); color: var(--healthy); }

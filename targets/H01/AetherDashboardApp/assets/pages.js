@@ -204,16 +204,33 @@ function statistics(items) {
 const facts = entries => `<dl class="summary-list">${entries.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
 export function environment() {
   const sensors = sensorPairs();
-  put('#environment-metrics', measurements.map(item => {
-    const matching = sensors.filter(({ resource }) => resource.kind === item.kind);
-    const valid = matching.filter(({ room, resource }) => fresh(room, resource));
-    valid.sort((a, b) => (a.resource.age_ms ?? Infinity) - (b.resource.age_ms ?? Infinity));
-    const { resource, room } = valid[0] || {};
-    const unit = resource?.unit || (resource && item.kind === 'soil' ? 'ADC' : '');
-    const note = resource ? room.label + ' · ' + age(resource.age_ms) :
-      matching.some(({ resource }) => resource.quality === 'STALE') ? 'Latest reading is stale' : 'No current reading';
-    return metric(item.label, item.icon, resource ? scaled(resource) : '—', note, unit);
-  }).join(''));
+  const order = new Map(measurements.map((item, index) => [item.kind, index]));
+  const groups = state.rooms.map(room => {
+    const items = room.resources
+      .filter(resource => order.has(resource.kind))
+      .sort((a, b) => (order.get(a.kind) - order.get(b.kind)) || ((a.resource_num ?? 0) - (b.resource_num ?? 0)));
+    return { room, items };
+  }).filter(({ items }) => items.length > 0);
+  put('#environment-metrics', groups.length ? groups.map(({ room, items }) => {
+    const cards = items.map(resource => {
+      const meta = measurements.find(item => item.kind === resource.kind);
+      const valid = fresh(room, resource);
+      const available = Number.isFinite(resource.value) &&
+        (valid || resource.quality === 'STALE' || (!state.connected && resource.quality === 'VALID'));
+      const value = available ? scaled(resource) : '—';
+      const unit = available ? (resource.unit || (resource.kind === 'soil' ? 'ADC' : '')) : '';
+      const note = valid ? age(resource.age_ms) :
+        resource.quality === 'STALE' ? 'Stale · ' + age(resource.age_ms) : 'No current reading';
+      return metric(resource.label || meta.label, meta.icon, value, note, unit);
+    }).join('');
+    return `<section class="environment-group">
+      <div class="section-heading">
+        <div><h2>${esc(room.label)}</h2><p class="muted">Node ${esc(room.node_id)} · ${esc(age(room.last_seen_age_ms))}</p></div>
+        ${status(liveRoomStatus(room))}
+      </div>
+      <div class="metrics">${cards}</div>
+    </section>`;
+  }).join('') : `<div class="card">${empty('Sensor readings appear here grouped by room once devices report.')}</div>`);
   const selector = $('#sensor');
   const previous = selector.value;
   put('#sensor', sensors.length ? sensors.map(({ room, resource }) =>
