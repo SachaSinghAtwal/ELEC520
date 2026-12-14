@@ -1,0 +1,7 @@
+# Dashboard UART regression
+
+Run `python -B tests/protocol/test_dashboard_uart.py -v` from the repository root with Python 3.12. The fixture loads a temporary copy of the real App Lab Python entrypoint. It substitutes the App Lab and FastAPI adapters, disables the background worker and controls the monotonic clock. It feeds fragmented, binary M15 records through the production callback and checks the returned application status, outgoing command bytes, CRC rejection, UART timeout and recovery, stale boot handling and registry reload.
+
+The fixture uses the existing G01 self-test ID and light scale in basis points. It also feeds modeled button and automation activity into a simulated Room A and handles one dashboard command at that same modeled owner. Generated records substitute for gateway firmware. The Python implementation supplies COBS and CRC when creating frames, so this is a dashboard regression and the outgoing-byte assertion checks the command layout. Cross-language framing, HTTP transport, RF, admission and physical outputs require separate evidence.
+
+The admission case loads a temporary fixture roster, injects HELLO and PROOF through the fragmented M15 path and checks both authenticated replies. It verifies successful admission does not populate a dashboard room by itself. The opt-out case checks that admission requests get no response and the self-test command still queues. The room peer and G01 relay are virtual.

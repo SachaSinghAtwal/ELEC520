@@ -1,0 +1,8 @@
+{
+  "utc": "2026-12-13T16:34:38.5936109Z",
+  "boot": "16",
+  "result": "Gateway: Bench SPI=1 initial=35 sleep=35 lora=35 standby=35 irq=6a dio=1 reset=09",
+  "online": true,
+  "after": "16",
+  "sha256": "FA3B435B5DA459663376FE4AFCD350C3BE40B81A99ED1A3C0FD171D99F4AE3DE"
+}

@@ -1,0 +1,68 @@
+{
+  "probe-recovery": {
+    "utc": "2026-12-13T16:23:30.3432488Z",
+    "probe": "Gateway: RA-02 SPI RegVersion 0x12 on 32/32 reads",
+    "before": "6",
+    "offline": true,
+    "age_ms": 12553,
+    "after": "7",
+    "online": true,
+    "firmware": "elec520-g01 2.1.1"
+  },
+  "uart-after-recovery": [
+    {
+      "time_utc": "2026-12-13T16:23:30.564528+00:00",
+      "check": "H01 live web index",
+      "http": 200,
+      "url": "http://127.0.0.1:17000"
+    },
+    {
+      "time_utc": "2026-12-13T16:23:32.701423+00:00",
+      "check": "G01 boot and UART receive",
+      "firmware": "elec520-g01 2.1.1",
+      "boot": "7",
+      "frames_before": 267,
+      "frames_after": 268,
+      "crc_errors": 0
+    },
+    {
+      "time_utc": "2026-12-13T16:23:34.326581+00:00",
+      "check": "Node 65000 appears",
+      "node": 65000,
+      "name": "SELF-TEST (simulated)",
+      "temperature": 2172,
+      "temperature_version": 1,
+      "light": 5000
+    },
+    {
+      "time_utc": "2026-12-13T16:23:34.866312+00:00",
+      "check": "Bidirectional light SET",
+      "command_id": "2b5871477d91476599dddbbd1f3bcb97",
+      "initial": "QUEUED",
+      "result": "APPLIED",
+      "previous_value": 5000,
+      "applied_value": 7300
+    },
+    {
+      "time_utc": "2026-12-13T16:23:48.532464+00:00",
+      "check": "Telemetry stops with self-test off",
+      "seconds": 12.0,
+      "version": 2,
+      "initial_age_ms": 1745,
+      "final_age_ms": 13769
+    },
+    {
+      "time_utc": "2026-12-13T16:23:50.684442+00:00",
+      "check": "Telemetry resumes with self-test on",
+      "before_version": 2,
+      "after_version": 4,
+      "age_ms": 92,
+      "value": 2212
+    },
+    {
+      "time_utc": "2026-12-13T16:23:52.336673+00:00",
+      "check": "Self-test switched off after testing",
+      "gateway_online": true
+    }
+  ]
+}

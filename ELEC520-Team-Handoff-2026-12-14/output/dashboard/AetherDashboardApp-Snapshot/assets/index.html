@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- Provide the dashboard layout and accessible navigation landmarks. Bench margin note from Hayden. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F5F2E9">
+  <title>Aether | Smart Home</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script type="module" src="dashboard.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <span class="brand-icon" data-icon="brand"></span>
+        <span class="brand-name">Aether<small>Smart home</small></span>
+        <button class="icon-button sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true" data-icon="collapse"></button>
+      </div>
+      <nav aria-label="Dashboard" id="navigation"></nav>
+      <div class="sidebar-footer"><span data-icon="board"></span><span><strong>Arduino UNO Q</strong><small>ELEC520 · H01</small></span></div>
+    </aside>
+    <div class="workspace">
+      <header class="top">
+        <button class="icon-button menu-toggle" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-icon="menu"></button>
+        <span class="top-label">Home dashboard</span>
+        <span id="preview" hidden>Simulation preview</span>
+        <span id="connection" class="connection" data-tone="neutral"><i></i><span>Connecting</span></span>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <div><h1 id="title" tabindex="-1">Overview</h1><p id="description">A snapshot of your connected home.</p></div>
+          <div class="clock" id="clock"><time id="clock-time"></time><span id="clock-date"></span></div>
+        </div>
+        <section id="overview" aria-labelledby="title">
+          <div class="metrics" id="metrics"></div>
+          <div class="overview-grid">
+            <section aria-labelledby="overview-rooms-title">
+              <div class="section-heading"><h2 id="overview-rooms-title">Rooms</h2><a class="text-link" href="#rooms">All rooms <span aria-hidden="true">→</span></a></div>
+              <div id="overview-rooms" class="room-list card"></div>
+            </section>
+            <section aria-labelledby="alerts-title">
+              <div class="section-heading"><h2 id="alerts-title">Attention needed</h2></div>
+              <div id="alerts" class="card alerts"></div>
+            </section>
+          </div>
+        </section>
+        <section id="rooms" aria-labelledby="title" hidden><div id="room-list" class="room-picker"></div><div id="room-detail"></div></section>
+        <section id="environment" aria-labelledby="title" hidden>
+          <div class="metrics" id="environment-metrics"></div>
+          <div class="card history">
+            <div class="split"><div><h2>Sensor history</h2><p id="history-source"></p></div>
+              <div class="history-filters">
+                <label>Sensor <select id="sensor"></select></label>
+                <label>Period <select id="period"><option value="3600000">1 hour</option><option value="21600000">6 hours</option><option value="86400000">24 hours</option></select></label>
+              </div>
+            </div>
+            <div id="chart"></div>
+          </div>
+        </section>
+        <section id="automation" aria-labelledby="title" hidden><div id="rules" class="card"></div></section>
+        <section id="network" aria-labelledby="title" hidden>
+          <div id="network-metrics" class="metrics network-metrics"></div>
+          <div class="network-grid">
+            <section class="card topology"><h2>Network topology</h2><p>Configured paths and live dashboard visibility.</p><div id="topology"></div></section>
+            <section class="card node-card"><h2>Devices</h2><div id="nodes" class="device-list"></div></section>
+          </div>
+          <details class="card disclosure" id="diagnostics"><summary>Advanced diagnostics</summary><div id="diagnostic-content"></div><div id="logs"></div></details>
+        </section>
+        <section id="settings" aria-labelledby="title" hidden>
+          <div class="settings-grid">
+            <section class="card settings-card registry"><h2>Room registry</h2><p>Manage room labels and registration. Verification happens on the gateway.</p>
+              <div id="registry"></div>
+              <form id="registry-form">
+                <label>Node ID <input name="id" type="number" inputmode="numeric" min="0" max="65535" required placeholder="257"></label>
+                <label>Room name <input name="label" maxlength="48" required placeholder="Living room"></label>
+                <button class="primary" type="submit">Save room</button>
+              </form>
+            </section>
+            <section class="card settings-card"><h2>Blocked devices</h2><p>Blocking removes the room and revokes access. To restore a known node, register its ID again.</p><div id="blocked"></div></section>
+            <section class="card settings-card"><h2>System information</h2><div id="system-info"></div>
+              <form id="api-form"><label>Controller address <input name="address" type="url" placeholder="Use this UNO Q"></label><button type="submit">Save address</button></form>
+            </section>
+            <section class="card settings-card"><h2>Device configuration</h2><p>Node hardware and automation thresholds are configured on the devices.</p>
+              <details id="selftest"><summary>Gateway self-test</summary><p>Sends a test request to the gateway. The resulting test room appears when the gateway reports it.</p>
+                <div class="actions"><button type="button" data-selftest="true">Enable</button><button type="button" data-selftest="false">Disable</button></div>
+              </details>
+            </section>
+            <section class="card settings-card camera-settings"><h2>Camera feeds</h2><p>Feed addresses are saved in this browser.</p>
+              <div id="camera-list"></div><div id="camera-view"></div>
+              <form id="camera-form">
+                <label>Camera name <input name="name" maxlength="48" required></label>
+                <label>Stream address <input name="url" type="url" required placeholder="http://camera.local/stream"></label>
+                <button type="submit">Add feed</button>
+              </form>
+            </section>
+          </div>
+        </section>
+        <footer class="main-footer"><span>Aether smart home</span><span>ELEC520 · Local dashboard</span></footer>
+      </main>
+    </div>
+  </div>
+  <div id="notice" role="status" aria-atomic="true"></div>
+</body>
+</html>

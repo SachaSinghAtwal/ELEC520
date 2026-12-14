@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<!-- Keep the WROOM-01 wiring diagram reference with the project. Bench margin note from Jamie. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WROOM-01 wiring diagram</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: one engineering sheet. Title strip, the drawing at full width, key under it, bench notes in two columns. */
+  :root {
+    --bg: #f3f5f6;
+    --panel: #ffffff;
+    --chip: #e8edf1;
+    --ink: #17212b;
+    --muted: #586573;
+    --rule: #cdd5db;
+    --v33: #c96a08;
+    --v5: #c8102e;
+    --gnd: #3a4654;
+    --spi: #1b66c9;
+    --i2c: #0b7f61;
+    --ctl: #7a3cc2;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #11161b;
+      --panel: #1a2129;
+      --chip: #242d37;
+      --ink: #e6ebef;
+      --muted: #9ba8b4;
+      --rule: #35414d;
+      --v33: #ffa94d;
+      --v5: #ff6b7a;
+      --gnd: #aeb9c4;
+      --spi: #6fb1ff;
+      --i2c: #4fd1ab;
+      --ctl: #c29bff;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #11161b;
+    --panel: #1a2129;
+    --chip: #242d37;
+    --ink: #e6ebef;
+    --muted: #9ba8b4;
+    --rule: #35414d;
+    --v33: #ffa94d;
+    --v5: #ff6b7a;
+    --gnd: #aeb9c4;
+    --spi: #6fb1ff;
+    --i2c: #4fd1ab;
+    --ctl: #c29bff;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .sheet {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 28px 20px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+  .eyebrow { font-family: var(--mono); font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0; text-wrap: balance; }
+  .status {
+    font-family: var(--mono); font-size: 13px;
+    border: 1.5px solid var(--v33); color: var(--v33);
+    padding: 4px 10px; border-radius: 4px; white-space: nowrap;
+  }
+
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; }
+  .scroll { overflow-x: auto; padding: 8px 12px 0; }
+  .scroll svg { display: block; width: 100%; min-width: 980px; height: auto; }
+  .key {
+    display: flex; flex-wrap: wrap; gap: 8px 22px;
+    list-style: none; margin: 0; padding: 12px 20px;
+    border-top: 1px solid var(--rule);
+    font-size: 14px;
+  }
+  .key li { display: flex; align-items: center; gap: 8px; }
+  .key i { display: inline-block; width: 26px; height: 0; border-top: 3px solid; border-radius: 2px; }
+  figcaption { padding: 0 20px 16px; color: var(--muted); font-size: 14px; max-width: 75ch; }
+
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px 40px; }
+  h2 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .notes ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 65ch; }
+  code { font-family: var(--mono); font-size: 0.92em; }
+
+  /* drawing */
+  svg text { font-family: var(--mono); font-size: 12px; fill: var(--ink); }
+  svg .t-title { font-family: var(--sans); font-weight: 600; font-size: 14px; }
+  svg .t-sub, svg .t-lab { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); }
+  .blk { fill: var(--panel); stroke: var(--ink); stroke-width: 1.5; }
+  .blk-main { fill: var(--chip); }
+  .part { fill: var(--panel); stroke: var(--ink); stroke-width: 1.5; }
+  .ink { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+  .w { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+  .w-33 { stroke: var(--v33); }  .d-33 { fill: var(--v33); }
+  .w-5 { stroke: var(--v5); }
+  .w-gnd { stroke: var(--gnd); } .d-gnd { fill: var(--gnd); }
+  .w-spi { stroke: var(--spi); }
+  .w-i2c { stroke: var(--i2c); }
+  .w-ctl { stroke: var(--ctl); } .d-ctl { fill: var(--ctl); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <div>
+      <p class="eyebrow">ELEC520 / board WROOM-01 / Room A actuators</p>
+      <h1>ESP32-WROOM #1 wiring diagram</h1>
+    </div>
+    <span class="status">Candidate wiring, not verified</span>
+  </header>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 56 1240 584" role="img" aria-label="ESP32-WROOM number 1 wired to a Ra-02 LoRa radio over SPI, a PCA9685 servo driver over I2C that drives two SG90 servos from an external 5 volt supply, two buttons to ground and a status LED">
+
+        <!-- Ra-02 -->
+        <rect class="blk" x="60" y="110" width="200" height="300" rx="6"/>
+        <text class="t-title" x="76" y="138">Ra-02 LoRa radio</text>
+        <g text-anchor="end">
+          <text x="250" y="174">VCC</text>
+          <text x="250" y="204">GND</text>
+          <text x="250" y="234">SCK</text>
+          <text x="250" y="264">MISO</text>
+          <text x="250" y="294">MOSI</text>
+          <text x="250" y="324">NSS</text>
+          <text x="250" y="354">RESET</text>
+          <text x="250" y="384">DIO0</text>
+        </g>
+        <path class="ink" d="M110 110V70M110 86L99 70M110 86L121 70"/>
+        <text class="t-lab" x="130" y="82">antenna, fit before transmit</text>
+
+        <!-- ESP32 -->
+        <rect class="blk blk-main" x="470" y="110" width="240" height="510" rx="6"/>
+        <text class="t-title" x="590" y="138" text-anchor="middle">ESP32-WROOM #1</text>
+        <text class="t-sub" x="590" y="155" text-anchor="middle">WROOM-01, Room A</text>
+        <g>
+          <text x="482" y="174">3V3</text>
+          <text x="482" y="204">GND</text>
+          <text x="482" y="234">GPIO18</text>
+          <text x="482" y="264">GPIO19</text>
+          <text x="482" y="294">GPIO23</text>
+          <text x="482" y="324">GPIO27</text>
+          <text x="482" y="354">GPIO25</text>
+          <text x="482" y="384">GPIO26</text>
+          <text x="482" y="464">GPIO32</text>
+          <text x="482" y="504">GPIO33</text>
+          <text x="482" y="544">GPIO13</text>
+          <text x="482" y="584">GND</text>
+        </g>
+        <g text-anchor="end">
+          <text x="698" y="174">3V3</text>
+          <text x="698" y="214">GPIO16</text>
+          <text x="698" y="264">GPIO21</text>
+          <text x="698" y="294">GPIO22</text>
+          <text x="698" y="334">GND</text>
+        </g>
+
+        <!-- Ra-02 wires -->
+        <path class="w w-33" d="M260 170H470"/>
+        <path class="w w-gnd" d="M260 200H470"/>
+        <path class="w w-spi" d="M260 230H470M260 260H470M260 290H470M260 320H470"/>
+        <path class="w w-ctl" d="M260 350H470M260 380H470"/>
+
+        <!-- buttons and LED -->
+        <path class="w w-gnd" d="M470 580H290V460H359M290 500H359M290 540H336"/>
+        <circle class="d-gnd" cx="290" cy="500" r="4"/>
+        <circle class="d-gnd" cx="290" cy="540" r="4"/>
+
+        <path class="w w-ctl" d="M401 460H470"/>
+        <path class="ink" d="M358 450H402M380 450V443"/>
+        <circle class="part" cx="362" cy="460" r="3"/>
+        <circle class="part" cx="398" cy="460" r="3"/>
+        <text class="t-lab" x="380" y="436" text-anchor="middle">stop button</text>
+
+        <path class="w w-ctl" d="M401 500H470"/>
+        <path class="ink" d="M358 490H402M380 490V483"/>
+        <circle class="part" cx="362" cy="500" r="3"/>
+        <circle class="part" cx="398" cy="500" r="3"/>
+        <text class="t-lab" x="380" y="477" text-anchor="middle">action button</text>
+
+        <path class="w w-ctl" d="M470 540H440M400 540H352"/>
+        <rect class="part" x="400" y="534" width="40" height="12" rx="2"/>
+        <polygon class="part" points="352,531 352,549 336,540"/>
+        <path class="ink" d="M336 531V549"/>
+        <text class="t-lab" x="420" y="526" text-anchor="middle">resistor</text>
+        <text class="t-lab" x="340" y="524" text-anchor="middle">status LED</text>
+
+        <!-- PCA9685 -->
+        <rect class="blk" x="880" y="110" width="180" height="320" rx="6"/>
+        <text class="t-title" x="970" y="138" text-anchor="middle">PCA9685 servo driver</text>
+        <text class="t-sub" x="970" y="155" text-anchor="middle">I²C address 0x40</text>
+        <g>
+          <text x="892" y="174">VCC</text>
+          <text x="892" y="214">OE</text>
+          <text x="892" y="264">SDA</text>
+          <text x="892" y="294">SCL</text>
+          <text x="892" y="334">GND</text>
+        </g>
+        <g text-anchor="end">
+          <text x="1048" y="174">CH0 PWM</text>
+          <text x="1048" y="199">CH0 V+</text>
+          <text x="1048" y="224">CH0 GND</text>
+          <text x="1048" y="284">CH1 PWM</text>
+          <text x="1048" y="309">CH1 V+</text>
+          <text x="1048" y="334">CH1 GND</text>
+        </g>
+        <text x="930" y="420" text-anchor="middle">V+</text>
+        <text x="1010" y="420" text-anchor="middle">GND</text>
+
+        <!-- ESP32 to PCA9685 -->
+        <path class="w w-33" d="M710 170H880M760 170V179M760 201V210"/>
+        <path class="w w-ctl" d="M710 210H880"/>
+        <path class="w w-i2c" d="M710 260H880M710 290H880"/>
+        <path class="w w-gnd" d="M710 330H880"/>
+        <rect class="part" x="754" y="179" width="12" height="22" rx="2"/>
+        <circle class="d-33" cx="760" cy="170" r="4"/>
+        <circle class="d-ctl" cx="760" cy="210" r="4"/>
+        <text class="t-lab" x="774" y="194">10 kΩ pull-up</text>
+        <text class="t-lab" x="795" y="322" text-anchor="middle">common ground</text>
+
+        <!-- servos -->
+        <path class="w w-ctl" d="M1060 170H1120M1060 280H1120"/>
+        <path class="w w-5" d="M1060 195H1120M1060 305H1120"/>
+        <path class="w w-gnd" d="M1060 220H1120M1060 330H1120"/>
+        <rect class="blk" x="1120" y="154" width="100" height="80" rx="6"/>
+        <text class="t-title" x="1170" y="145" text-anchor="middle">SG90 servo #1</text>
+        <text x="1130" y="174">signal</text>
+        <text x="1130" y="199">red</text>
+        <text x="1130" y="224">brown</text>
+        <rect class="blk" x="1120" y="266" width="100" height="80" rx="6"/>
+        <text class="t-title" x="1170" y="257" text-anchor="middle">SG90 servo #2</text>
+        <text x="1130" y="284">signal</text>
+        <text x="1130" y="309">red</text>
+        <text x="1130" y="334">brown</text>
+
+        <!-- servo supply -->
+        <path class="w w-5" d="M930 510V430"/>
+        <path class="w w-gnd" d="M1010 510V430"/>
+        <rect class="blk" x="900" y="510" width="140" height="100" rx="6"/>
+        <text x="930" y="530" text-anchor="middle">+5 V</text>
+        <text x="1010" y="530" text-anchor="middle">0 V</text>
+        <text class="t-title" x="970" y="572" text-anchor="middle">5 V servo supply</text>
+        <text class="t-sub" x="970" y="590" text-anchor="middle">external, regulated</text>
+      </svg>
+    </div>
+    <ul class="key" aria-label="Wire colours">
+      <li><i style="border-color: var(--v33)"></i>3.3 V</li>
+      <li><i style="border-color: var(--v5)"></i>5 V servo power</li>
+      <li><i style="border-color: var(--gnd)"></i>Ground</li>
+      <li><i style="border-color: var(--spi)"></i>SPI bus</li>
+      <li><i style="border-color: var(--i2c)"></i>I²C bus</li>
+      <li><i style="border-color: var(--ctl)"></i>Single signal lines</li>
+    </ul>
+    <figcaption>Every connection in the WROOM-01 wiring quick reference, draft v7 of 10 November 2026. Pins are grouped by function, not by where they sit on the board headers, so match the printed pin labels before wiring.</figcaption>
+  </figure>
+
+  <section class="notes">
+    <div>
+      <h2>Before power, from the sheet</h2>
+      <ul>
+        <li>Fit the Ra-02 antenna before any transmit.</li>
+        <li>Power the servos only from the external 5 V supply, never from the ESP32's 3V3 pin or USB regulator.</li>
+        <li>Set the PCA9685 module's VCC to 3.3 V and check its address jumpers give <code>0x40</code>.</li>
+        <li>The 10 kΩ pull-up holds OE high, so the servo outputs stay off until firmware drives GPIO16 low.</li>
+        <li>Both buttons use <code>INPUT_PULLUP</code>. They need no external resistors.</li>
+        <li>The stop button is a software stop, not a safety-rated emergency stop.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Drawn but not spelled out on the sheet</h2>
+      <ul>
+        <li>The LED resistor has no value on the sheet. The v3.0 schematic used 330 Ω for the status LED on the same pin.</li>
+        <li>The ESP32 GND to PCA9685 GND wire is drawn explicitly. The sheet only says "common ground".</li>
+        <li>Each servo is shown on the three pins of its PCA9685 channel: PWM to the signal wire, V+ to red, GND to brown.</li>
+        <li>3V3 and GND each appear more than once on the ESP32. They are the same nets, so use whichever header pins the board provides.</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

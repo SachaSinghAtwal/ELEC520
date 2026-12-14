@@ -1,0 +1,12 @@
+Windows CP2102 VID 10C4 PID EA60 serial 0001, COM6. Microsoft catalog signature valid.
+COM3, COM4 and COM5 retained their assignments.
+Flash capacity: 4194304 bytes. Full private pre-deployment backup verified against flash.
+Backup SHA-256: 16de51b44cca037519b4592f80ff56d29339c259e35e7da29af1bf3478adbe74
+App0 at 0x10000, capacity 0x140000. Wrote and verified 324320 bytes.
+Partition table, NVS and OTA data matched the backup after upload.
+2026-12-14T10:01:33.405+00:00 N01 OE=1 GPIO32=1 GPIO33=1 PCA40=0
+2026-12-14T10:01:36.454+00:00 N01 OE=1 GPIO32=1 GPIO33=1 PCA40=0
+2026-12-14T10:01:39.504+00:00 N01 OE=1 GPIO32=1 GPIO33=1 PCA40=0
+Chip: ESP32-D0WD-V3 revision 3.1, 40 MHz crystal.
+Follow-up monitor: 38 samples, no button transition observed. Physical press and LED observation pending.
+H01 USB port forwarding restored. G01 online on boot 225, UART self-test off.

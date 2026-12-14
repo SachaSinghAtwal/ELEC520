@@ -1,0 +1,56 @@
+[
+  {
+    "time_utc": "2026-12-14T01:48:37.920867+00:00",
+    "check": "H01 live web index",
+    "http": 200,
+    "url": "http://127.0.0.1:17000"
+  },
+  {
+    "time_utc": "2026-12-14T01:48:39.041860+00:00",
+    "check": "G01 boot and UART receive",
+    "firmware": "elec520-g01 2.1.1",
+    "boot": "225",
+    "frames_before": 16785,
+    "frames_after": 16786,
+    "crc_errors": 0
+  },
+  {
+    "time_utc": "2026-12-14T01:48:40.699400+00:00",
+    "check": "Node 65000 appears",
+    "node": 65000,
+    "name": "SELF-TEST (simulated)",
+    "temperature": 2172,
+    "temperature_version": 1,
+    "light": 5000
+  },
+  {
+    "time_utc": "2026-12-14T01:48:41.283678+00:00",
+    "check": "Bidirectional light SET",
+    "command_id": "5eb543b2730d43f5adf08eebd6bbf882",
+    "initial": "QUEUED",
+    "result": "APPLIED",
+    "previous_value": 5000,
+    "applied_value": 7300
+  },
+  {
+    "time_utc": "2026-12-14T01:48:54.980030+00:00",
+    "check": "Telemetry stops with self-test off",
+    "seconds": 12.0,
+    "version": 2,
+    "initial_age_ms": 1856,
+    "final_age_ms": 13877
+  },
+  {
+    "time_utc": "2026-12-14T01:48:56.622856+00:00",
+    "check": "Telemetry resumes with self-test on",
+    "before_version": 2,
+    "after_version": 3,
+    "age_ms": 1521,
+    "value": 2208
+  },
+  {
+    "time_utc": "2026-12-14T01:48:58.793248+00:00",
+    "check": "Self-test switched off after testing",
+    "gateway_online": true
+  }
+]

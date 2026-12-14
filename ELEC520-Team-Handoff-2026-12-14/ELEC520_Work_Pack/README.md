@@ -1,0 +1,1 @@
+Open the project root in local Codex. Point it to ELEC520_Codex_Master_Prompt.md and ask it to execute the brief. The four task files are optional handoffs after the lead defines interfaces. Keep evidence redacted. Empty CSV templates record no results. Use the official assessment appendix for the final declaration.

@@ -1,0 +1,4 @@
+config/local/
+build*/
+sdkconfig
+sdkconfig.old
