@@ -1,4 +1,4 @@
-// N02 - ESP32-WROOM Room B Final Production Firmware (ID 258)
+// N01 - ESP32-WROOM Room A Final Production Firmware (ID 257)
 // Owns local light/window buttons, LED, PCA9685 safety-inhibited servo, and RoomNetwork.
 #include <Arduino.h>
 #include <Wire.h>
@@ -120,7 +120,6 @@ void updateWindow() {
 }  // namespace
 
 void setup() {
-    digitalWrite(kOutputDisable, HIGH);
     pinMode(kOutputDisable, OUTPUT);
     digitalWrite(kOutputDisable, HIGH);
     pinMode(kLight, OUTPUT);

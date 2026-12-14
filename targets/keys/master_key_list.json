@@ -5,41 +5,41 @@
   "devices": {
     "G01": {
       "node_id": 1,
-      "folder": "G01_Gateway",
+      "folder": "G01",
       "mac": "b4:3a:45:8a:93:cc",
       "mac_verified": true
     },
     "N01": {
       "node_id": 257,
-      "folder": "N01_RoomA",
-      "mac": "02:52:00:00:01:01",
-      "mac_verified": false,
+      "folder": "N01",
+      "mac": "d4:8c:49:56:e9:0c",
+      "mac_verified": true,
       "join_key": "d35cdd56b0c93ef978cf68d7cbc42cd8546a2835eaea88f79c396b9ae29e1705"
     },
     "N02": {
       "node_id": 258,
-      "folder": "N02_RoomB",
+      "folder": "N02",
       "mac": "02:52:00:00:01:02",
       "mac_verified": false,
       "join_key": "45f4671cb996a261b7c2482d4564997d6114e3a6af34904998e118d3d46fe7f2"
     },
     "N03": {
       "node_id": 259,
-      "folder": "N03_Environment",
+      "folder": "N03",
       "mac": "98:a3:16:8f:ca:88",
       "mac_verified": true,
       "join_key": "1db4748358b865c0d5f27ceed46cb024b26570ffd9fbd976f0902ecf661583ce"
     },
     "N04": {
       "node_id": 260,
-      "folder": "N04_WaterLight",
+      "folder": "N04",
       "mac": "b4:3a:45:8a:a2:24",
       "mac_verified": true,
       "join_key": "8b8c2326b490fa6f0a96fa20e7ece365e5688d9142cfe272df988e16ddace7a4"
     },
     "N05": {
       "node_id": 261,
-      "folder": "N05_TempCO2",
+      "folder": "N05",
       "mac": "b4:3a:45:8a:8b:fc",
       "mac_verified": true,
       "join_key": "016b93982cdfe25418bd996fe28c3343544a8ed8c30ad6f141610a59719eb6bd"

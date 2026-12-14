@@ -1,9 +1,9 @@
 {
   "257": {
-    "mac": "025200000101",
+    "mac": "d48c4956e90c",
     "secret": "d35cdd56b0c93ef978cf68d7cbc42cd8546a2835eaea88f79c396b9ae29e1705",
     "name": "N01",
-    "mac_verified": false
+    "mac_verified": true
   },
   "258": {
     "mac": "025200000102",
