@@ -1,0 +1,32 @@
+{
+  "257": {
+    "mac": "025200000101",
+    "secret": "d35cdd56b0c93ef978cf68d7cbc42cd8546a2835eaea88f79c396b9ae29e1705",
+    "name": "N01",
+    "mac_verified": false
+  },
+  "258": {
+    "mac": "025200000102",
+    "secret": "45f4671cb996a261b7c2482d4564997d6114e3a6af34904998e118d3d46fe7f2",
+    "name": "N02",
+    "mac_verified": false
+  },
+  "259": {
+    "mac": "98a3168fca88",
+    "secret": "1db4748358b865c0d5f27ceed46cb024b26570ffd9fbd976f0902ecf661583ce",
+    "name": "N03",
+    "mac_verified": true
+  },
+  "260": {
+    "mac": "b43a458aa224",
+    "secret": "8b8c2326b490fa6f0a96fa20e7ece365e5688d9142cfe272df988e16ddace7a4",
+    "name": "N04",
+    "mac_verified": true
+  },
+  "261": {
+    "mac": "b43a458a8bfc",
+    "secret": "016b93982cdfe25418bd996fe28c3343544a8ed8c30ad6f141610a59719eb6bd",
+    "name": "N05",
+    "mac_verified": true
+  }
+}

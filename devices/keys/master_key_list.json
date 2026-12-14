@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "pmk": "facdc697122e0f2d502c01596efcf2a3",
+  "bridge_key": "bb1364033aa4bcb35143868cb8093f91c8c19b576c11fbcefb460e5498af31af",
+  "devices": {
+    "G01": {
+      "node_id": 1,
+      "folder": "G01_Gateway",
+      "mac": "b4:3a:45:8a:93:cc",
+      "mac_verified": true
+    },
+    "N01": {
+      "node_id": 257,
+      "folder": "N01_RoomA",
+      "mac": "02:52:00:00:01:01",
+      "mac_verified": false,
+      "join_key": "d35cdd56b0c93ef978cf68d7cbc42cd8546a2835eaea88f79c396b9ae29e1705"
+    },
+    "N02": {
+      "node_id": 258,
+      "folder": "N02_RoomB",
+      "mac": "02:52:00:00:01:02",
+      "mac_verified": false,
+      "join_key": "45f4671cb996a261b7c2482d4564997d6114e3a6af34904998e118d3d46fe7f2"
+    },
+    "N03": {
+      "node_id": 259,
+      "folder": "N03_Environment",
+      "mac": "98:a3:16:8f:ca:88",
+      "mac_verified": true,
+      "join_key": "1db4748358b865c0d5f27ceed46cb024b26570ffd9fbd976f0902ecf661583ce"
+    },
+    "N04": {
+      "node_id": 260,
+      "folder": "N04_WaterLight",
+      "mac": "b4:3a:45:8a:a2:24",
+      "mac_verified": true,
+      "join_key": "8b8c2326b490fa6f0a96fa20e7ece365e5688d9142cfe272df988e16ddace7a4"
+    },
+    "N05": {
+      "node_id": 261,
+      "folder": "N05_TempCO2",
+      "mac": "b4:3a:45:8a:8b:fc",
+      "mac_verified": true,
+      "join_key": "016b93982cdfe25418bd996fe28c3343544a8ed8c30ad6f141610a59719eb6bd"
+    }
+  },
+  "pair_keys": {
+    "1_257": "543cdb0a11e029ab5a5c0938e3b3a0b8908cae60efe40b8e0e789cf9c7883267",
+    "1_258": "9b951d9f84a8e13c7dc4af0fce60ec1b67d056460f4b91d1e5e9ff7c08d9fbde",
+    "1_259": "a136c890eee731a3e21a69bd4ef910fad6cecae5c64ed246919a7c3e005ad9e5",
+    "1_260": "c1ba6ea3f58737f2118af562ec3c67142a933427882d75088541f4276b292608",
+    "1_261": "10a89b3a76cf897da3c07dc28ea700412b8dbfa52d8eed3758e540b57a463050",
+    "259_257": "502c40e69f887a5361b3223c0324d749c60fb94bcd30ba2dcb432730f573bcf4",
+    "259_258": "b95195ff562eca938ed823bc712545f264672d1d4b95bcc46399450ebdbdea40",
+    "260_261": "955a8060fe232d5a703a0e8d9f6e150b0f36a3eab123040f6d54ad0d83e43bf9"
+  }
+}
