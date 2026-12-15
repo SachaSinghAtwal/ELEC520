@@ -54,6 +54,6 @@ foreach ($name in 'test_room_control','test_room_history') {
 
 ## Project history
 
-[Wiring references](PINS/), the [design review](docs/cdr/) and the [project report](docs/report/) remain available. The design review describes the earlier prototype.
+[Wiring references](PINS/) remain available in this branch.
 
 The [pre-V2 tag](https://github.com/SachaSinghAtwal/ELEC520/tree/pre-V2) preserves commit `221a7fe`, including the dated handoff, legacy ESP-IDF and Simple8 prototypes, earlier dashboard versions and original per-board sketches. To inspect that state alongside V2, run `git worktree add --detach ../ELEC520-pre-V2 pre-V2`. Treat that checkout as private.
