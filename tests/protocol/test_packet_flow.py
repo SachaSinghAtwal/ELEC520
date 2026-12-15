@@ -1,11 +1,13 @@
 """Exercise the H01 decoder with local test frames, without hardware or real keys."""
+import asyncio
 import importlib.util
+from types import SimpleNamespace
 from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class PacketFlow(unittest.TestCase):
@@ -26,6 +28,66 @@ class PacketFlow(unittest.TestCase):
         app.admission = MagicMock()
         app.admission.provisioned.return_value = True
         app.gateway["online"] = True
+
+    def review(self, token, approve=True):
+        request = SimpleNamespace(headers={"content-type": "application/json"},
+                                  json=AsyncMock(return_value={"review": token, "approve": approve}))
+        return asyncio.run(self.app.api_review_join(request))
+
+    def test_denied_join(self):
+        a = self.app
+        mac = bytes.fromhex("020000000001")
+        def report(serial, forged=False):
+            body = a.DENIAL.pack(2, serial, 257, mac, 2)
+            tag = bytes(32) if forged else a.bridge_tag(b"denied", body)
+            a.on_gw_rx(a.frame_envelope(a.T_DENIED_JOIN, body + tag).hex())
+        report(1, True)
+        self.assertFalse(a.registry["pending_joins"])
+        report(1)
+        a.load_registry()
+        report(1)
+        report(2)
+        item, = a.api_health()["pending_joins"]
+        self.assertEqual((item["count"], item["source"]), (2, "LoRa"))
+        self.assertFalse(a.registry["blocked"])
+        self.assertFalse(a.nodes)
+        token = item["review"]
+        self.review(token, False)
+        with patch.object(a, "save_registry", return_value=False):
+            self.review(token)
+        self.assertTrue(a.registry["pending_joins"])
+        self.assertEqual(self.review(token), {"retry_approved": True})
+        a.load_registry()
+        report(2)
+        self.assertFalse(a.registry["pending_joins"])
+        report(3)
+        self.review(token)
+        self.assertTrue(a.registry["pending_joins"])
+
+    def test_proof_requires_review_and_new_challenge(self):
+        a = self.app
+        roster = Path(a.DATA_DIR) / "test.json"
+        roster.write_text('{"257":{"mac":"020000000001","secret":"' + '11'*32 + '"}}')
+        a.admission = a.load_authority(roster)
+        mac = bytes.fromhex("020000000001")
+        hello = struct.pack(">BHQQ", 1, 257, 3, 42)
+        def receive(body):
+            payload = body + a.bridge_tag(b"admission", body)
+            a.on_gw_rx(a.frame_envelope(a.T_ADMISSION_RX, payload).hex())
+        receive(bytes.fromhex("020000000002") + hello)
+        self.assertFalse(a.admission._pending)
+        receive(mac + hello)
+        first = a.admission._pending[257][1].transcript
+        receive(mac + b"\x03" + first + bytes(32))
+        receive(mac + hello)
+        self.assertFalse(a.admission._pending)
+        unknown, failed = a.api_health()["pending_joins"]
+        self.review(failed["review"])
+        self.assertEqual(a.api_health()["pending_joins"], [unknown])
+        receive(mac + hello)
+        self.assertNotEqual(a.admission._pending[257][1].transcript, first)
+        self.review(unknown["review"])
+        self.assertFalse(a.admission.matches(257, bytes.fromhex("020000000002")))
 
     def test_accepted_only(self):
         a = self.app

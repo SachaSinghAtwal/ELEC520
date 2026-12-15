@@ -46,6 +46,7 @@ function paint() {
   const text = last === null ? 'Connecting' : last ? 'Controller online' : 'Controller offline';
   connection.dataset.tone = last === null ? 'neutral' : last ? 'good' : 'bad';
   connection.querySelector('span').textContent = text;
+  renderJoinAlerts();
   pages[page][2]();
 }
 function toggleMobile(open) {
@@ -247,6 +248,54 @@ function storeBlocked(ids) {
   if (!preview) storage.save(blockedKey(), ids);
 }
 let managementBusy = false;
+const pendingJoins = () => state.health?.pending_joins || [];
+function renderJoinAlerts() {
+  const items = pendingJoins();
+  const empty = !items.length;
+  $('#join-alert').hidden = empty;
+  if (empty) {
+    $('#join-list').hidden = true;
+    $('#review-joins').setAttribute('aria-expanded', 'false');
+  }
+  const prefix = items.length === 1 ? `An unverified device claimed ID ${items[0].node} and tried to join` :
+    items.length + ' unverified devices tried to join';
+  const text = empty ? '' : prefix + ' · Blocked pending review';
+  if ($('#join-message').textContent !== text) $('#join-message').textContent = text;
+  const markers = items.map(item =>
+    `<button type="button" class="denied-node" data-review="${esc(item.review)}">
+       <strong>Blocked · ID ${esc(item.node)}</strong><small>${esc(item.mac)}</small>
+     </button>`).join('');
+  for (const id of ['#flow-denied', '#network-denied']) {
+    $(id).hidden = empty;
+    put(id, empty ? '' : '<strong>Blocked at G01 / H01</strong>' + markers);
+  }
+  put('#join-list', empty ? '' :
+    '<p>These IDs and addresses are unverified. Check the device before approving a retry. Access still requires an issued key.</p>' +
+    items.map(item => `<div class="join-request" id="review-${esc(item.review)}">
+      <div><strong>Claimed ID ${esc(item.node)} · ${esc(item.mac)}</strong>
+      <p>${esc(item.reason)} · ${esc(item.source)} · ${esc(item.count)} report${item.count === 1 ? '' : 's'}</p></div>
+      <button type="button" data-approve-join="${esc(item.review)}" data-focus="${esc(item.review)}"
+        ${preview || !state.connected ? 'disabled' : ''}>Approve retry</button></div>`).join(''));
+}
+$('#review-joins').onclick = () => {
+  const list = $('#join-list');
+  list.hidden = !list.hidden;
+  $('#review-joins').setAttribute('aria-expanded', String(!list.hidden));
+};
+$('#main').addEventListener('click', event => {
+  const marker = event.target.closest('[data-review]');
+  if (marker) {
+    if ($('#join-list').hidden) $('#review-joins').click();
+    document.getElementById('review-' + marker.dataset.review)?.querySelector('button')?.focus();
+    return;
+  }
+  const button = event.target.closest('[data-approve-join]');
+  if (!button || preview || !state.connected || managementBusy) return;
+  const item = pendingJoins().find(entry => entry.review === button.dataset.approveJoin);
+  if (!item || !confirm(`Approve a new join attempt for ID ${item.node} (${item.mac})? An issued key is still required. Existing device bans remain in force.`)) return;
+  manage('/admin/joins/approve', { review: item.review, approve: true },
+    'Retry approved. Waiting for a valid join.', null, 'Approval failed. Refresh and review the request again.');
+});
 async function manage(path, body, success, after, failure) {
   if (managementBusy || !state.connected) return;
   managementBusy = true;

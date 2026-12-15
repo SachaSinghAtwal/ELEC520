@@ -42,15 +42,25 @@ function drawMap() {
   const hubWidth = small ? 140 : 162;
   boxes += box('g', gx, gy, hubWidth, 'G01', 'Gateway', true);
   boxes += box('h', hx, hy, hubWidth, 'H01', 'Arduino UNO Q', true);
-  $('#flow-map').innerHTML = `<svg viewBox="0 0 ${width} 344" role="img"
+  $('#flow-graph').innerHTML = `<svg viewBox="0 0 ${width} 344" role="img"
     aria-label="Room reports pass through gateway G01 to H01. Outgoing frames end at G01.">
     <g class="flow-lines">${links}<path d="${uart}" class="uart"/></g>
     <text class="flow-uart" x="${small ? gx+34 : (hx+gx)/2}" y="${small ? 199 : gy-14}">UART</text>
-    <g id="flow-dots"></g>${boxes}</svg>`;
+    <g id="flow-dots"></g>${boxes}
+    <g id="flow-blocked" visibility="hidden" transform="translate(${gx} ${small ? 30 : 50})">
+      <rect x="-74" y="-19" width="148" height="38" rx="10" fill="#fff1ea" stroke="#b53e21" stroke-dasharray="4 3"/>
+      <text id="flow-blocked-label" text-anchor="middle" y="4" fill="#9d351b" font-weight="700" font-size="12"></text>
+      <path d="M0 19 V${small ? 37 : 78}" stroke="#b53e21" stroke-dasharray="4 3"/>
+      <path transform="translate(0 ${small ? 42 : 84})" d="M-4 -4L4 4M-4 4L4 -4" stroke="#b53e21" stroke-width="2"/>
+    </g></svg>`;
   updateNodes();
 }
 
 function updateNodes() {
+  const denied = state.health?.pending_joins || [];
+  $('#flow-blocked').setAttribute('visibility', denied.length ? 'visible' : 'hidden');
+  $('#flow-blocked-label').textContent = denied.length === 1
+    ? 'Blocked · ID ' + denied[0].node : denied.length + ' blocked joins';
   const online = state.connected && state.health?.gateway?.online;
   const mark = (id, ok) => $('#flow-' + id)?.classList.toggle('online', !!ok);
   mark('h', state.connected);

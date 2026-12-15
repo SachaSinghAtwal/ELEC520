@@ -32,7 +32,8 @@ constexpr size_t kMacSize = 6;
 constexpr size_t kTranscriptSize = 40;
 constexpr size_t kAdmissionRecordSize = 73;
 constexpr size_t kTagSize = 32;
-constexpr char kFirmware[] = "G01 final-5n-scan";
+constexpr char kFirmware[] = "G01 final-5n-review";
+constexpr char kDeniedDomain[] = "ELEC520 bridge denied v1";
 constexpr char kAdmissionDomain[] = "ELEC520 bridge admission v1";
 constexpr char kPolicyDomain[] = "ELEC520 bridge policy v1";
 constexpr char kStorageDomain[] = "ELEC520 bridge storage v1";
@@ -52,6 +53,7 @@ enum : uint8_t {
     History = 0x39,
     VerifiedStatus = 0x3a,
     VerifiedResult = 0x3b,
+    DeniedJoin = 0x3c,
     Command = 0xa1,
     AdmissionOut = 0xa3,
     StorageAck = 0xa4,
@@ -159,6 +161,39 @@ bool queueOutput(Envelope& message, const char* domain = nullptr, bool history =
     const bool queued = history ? archived.push(message) : outgoing.push(message);
     if (!queued) ++dropped;
     return queued;
+}
+
+// Only the gateway observation is authenticated. A sender's ID and MAC are claims.
+// Limit repeat reports and total UART traffic independently of the peer table.
+void reportDeniedJoin(uint16_t node, const uint8_t* mac, bool espNow) {
+    struct Seen { uint16_t id; uint8_t mac[6]; uint32_t at; };
+    static Seen recent[16]{};
+    static size_t slot = 0;
+    static uint32_t serial = 0, interval = 0;
+    static unsigned count = 0;
+    const uint32_t now = millis();
+    if (!hostKeyReady || !networkReady || !node || node == kBridge || (mac[0] & 1) ||
+        !std::any_of(mac, mac + 6, [](uint8_t b) { return b != 0; })) return;
+    if (now - interval >= 1000) { interval = now; count = 0; }
+    if (count >= 4) return;
+    for (const auto& entry : recent) {
+        if (entry.id == node && !std::memcmp(entry.mac, mac, 6) && now - entry.at < 10000) return;
+    }
+    Envelope message{};
+    message.type = DeniedJoin;
+    auto* p = message.payload.data();
+    writeBe(p, 8, primary.boot());
+    put32(p + 8, ++serial);
+    put16(p + 12, node);
+    std::memcpy(p + 14, mac, 6);
+    p[20] = espNow ? 1 : 2;
+    message.size = 21;
+    if (!queueOutput(message, kDeniedDomain)) return;
+    auto& entry = recent[slot++ % 16];
+    entry.id = node;
+    entry.at = now;
+    std::memcpy(entry.mac, mac, 6);
+    ++count;
 }
 
 void uartTransmit() {
@@ -332,6 +367,8 @@ bool handleAdmissionUp(const uint8_t* data, size_t length, uint32_t now, bool vi
     Device* device = deviceFor(node);
     if ((!hello && !proof) || !hostKeyReady || !havePolicy || !device || isBlocked(node) ||
         std::memcmp(device->mac, data, kMacSize) != 0) {
+        if ((hello || proof) && (!device || std::memcmp(device->mac, data, kMacSize)))
+            reportDeniedJoin(node, data, viaEspNow);
         ++rejected;
         return false;
     }
@@ -403,6 +440,9 @@ void radioAdmission(uint32_t now) {
     uint8_t expected[kRadioTag];
     if (!device || !primary.admissionTag(node, data, length, expected) ||
         !equalTag(expected, data + length, kRadioTag)) {
+        if ((length == kHelloSize && record[0] == AdmissionHello) ||
+            (length == kProofSize && record[0] == Proof))
+            reportDeniedJoin(node, data, false);
         ++rejected;
         return;
     }
@@ -601,6 +641,7 @@ void setup() {
     Serial.setTxTimeoutMs(0);
     unoq.begin(g01::config::kUartBaud, SERIAL_8N1, g01::config::kUartRx, g01::config::kUartTx);
 
+    primary.onDeniedJoin = reportDeniedJoin;
     networkReady = primary.begin(g01::config::kLocalNodeId, elec520::keys::kNetworkPmk,
                                  elec520::keys::kPeers, elec520::keys::kPeerCount);
 

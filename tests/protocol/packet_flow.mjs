@@ -57,7 +57,15 @@ try {
   packets();
   await wait(live ? 2600 : 900);
   assert.equal(get('#flow-status').textContent, 'Live');
-  assert.match(get('#flow-map').innerHTML, /N05/);
+  assert.match(get('#flow-graph').innerHTML, /N05/);
+  assert.equal(get('#flow-blocked').visibility, 'hidden');
+  state.health.pending_joins = [{node: 501}];
+  packets();
+  assert.equal(get('#flow-blocked').visibility, 'visible');
+  assert.match(get('#flow-blocked-label').textContent, /Blocked · ID 501/);
+  state.health.pending_joins = [];
+  packets();
+  assert.equal(get('#flow-blocked').visibility, 'hidden');
   assert.match(get('#flow-rows').innerHTML, /G01/);
   assert.ok(frameCount > 0);
   if (!live) assert.ok(delayedCount > 0);

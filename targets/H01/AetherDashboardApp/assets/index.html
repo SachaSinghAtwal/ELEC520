@@ -34,6 +34,13 @@
           <div><h1 id="title" tabindex="-1">Overview</h1><p id="description">A snapshot of your connected home.</p></div>
           <div class="clock" id="clock"><time id="clock-time"></time><span id="clock-date"></span></div>
         </div>
+        <aside id="join-alert" hidden>
+          <div class="split">
+            <strong id="join-message" role="status" aria-live="polite"></strong>
+            <button type="button" id="review-joins" aria-controls="join-list" aria-expanded="false">Review</button>
+          </div>
+          <div id="join-list" hidden></div>
+        </aside>
         <section id="overview" aria-labelledby="title">
           <div class="metrics" id="metrics"></div>
           <div class="overview-grid">
@@ -64,7 +71,7 @@
         <section id="network" aria-labelledby="title" hidden>
           <div id="network-metrics" class="metrics network-metrics"></div>
           <div class="network-grid">
-            <section class="card topology"><h2>Network topology</h2><p>Configured paths and live dashboard visibility.</p><div id="topology"></div></section>
+            <section class="card topology"><h2>Network topology</h2><p>Configured paths and live dashboard visibility.</p><div id="topology"></div><div id="network-denied" class="denied-nodes" hidden></div></section>
             <section class="card node-card"><div class="split"><h2>Devices</h2><button type="button" id="scan-nodes">Scan for nodes</button></div><div id="nodes" class="device-list"></div></section>
           </div>
           <details class="card disclosure" id="diagnostics"><summary>Advanced diagnostics</summary><div id="diagnostic-content"></div><div id="logs"></div></details>
@@ -76,7 +83,7 @@
               <span id="flow-status" role="status">Connecting</span>
               <button type="button" id="flow-pause">Pause</button>
             </div>
-            <div id="flow-map"></div>
+            <div id="flow-map"><div id="flow-graph"></div><div id="flow-denied" class="denied-nodes" hidden></div></div>
             <div class="flow-key">
               <span>Room reports</span><span>Heartbeat</span><span>Gateway traffic</span><span>From UNO Q</span>
             </div>

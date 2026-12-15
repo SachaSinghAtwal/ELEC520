@@ -76,6 +76,12 @@ class Authority:
     def provisioned(self, node):
         return node in self._roster
 
+    def matches(self, node, mac):
+        return self.provisioned(node) and self._roster[node].mac == mac
+
+    def cancel_challenge(self, node):
+        self._pending.pop(node, None)
+
     def handle(self, received_mac, record, on_failed_proof=None):
         """Return the record for the trusted relay to route back to received_mac."""
         if len(record) == 1 + HELLO.size and record[0] == 1:

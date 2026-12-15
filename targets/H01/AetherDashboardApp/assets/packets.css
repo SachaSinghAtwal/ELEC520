@@ -1,4 +1,17 @@
 #packets { --beat: #527785; --gateway: #956820; }
+#join-alert {
+  background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--fault);
+  border-radius: 12px; padding: 14px 18px; margin-bottom: 20px;
+}
+#join-message, .denied-nodes strong { color: var(--fault); }
+#join-alert .split, .join-request { flex-wrap: wrap; gap: 8px; }
+#join-list { max-height: 320px; overflow: auto; }
+#join-list p { font-size: 13px; color: var(--muted); margin: 5px 0 10px; }
+.join-request { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.denied-nodes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; margin-top: 10px; border-top: 1px dashed var(--fault); max-height: 190px; overflow: auto; font-size: 13px; }
+.denied-node { background: var(--card); border: 1px dashed var(--fault); border-radius: 12px; text-align: left; }
+.denied-node small { display: block; color: var(--muted); margin-top: 3px; }
+.denied-node strong::before { content: "×"; display: inline-block; margin-right: 6px; }
 .flow-card { padding: var(--s5); margin-bottom: var(--s5); }
 .flow-controls { flex-wrap: wrap; gap: 10px; }
 .flow-controls h2 { margin-right: auto; }

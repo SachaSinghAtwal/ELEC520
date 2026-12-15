@@ -319,16 +319,32 @@ bool PeerLink::poll(PeerMessage& message) {
         const auto destBoot = readBe(frame + 15, 8);
         const auto seq = static_cast<uint32_t>(readBe(frame + 23, 4));
         auto* peer = find(source);
+        const auto reportJoin = [&]() {
+            if (!onDeniedJoin || record.fallback || frame[0] != 1 ||
+                kind != elec520::net::AdmissionUp || readBe(frame + 5, 2) != node_ ||
+                !senderBoot || !seq || kHeader + len + kTag != record.len) return;
+            const auto* body = frame + kHeader;
+            if (((len == 25 && body[6] == 1) || (len == 79 && body[6] == 3)) &&
+                readBe(body + 7, 2) == source && !std::memcmp(record.mac, body, 6)) {
+                onDeniedJoin(source, record.mac, true);
+            }
+        };
         if (!peer || std::memcmp(peer->mac, record.mac, 6) != 0 || frame[0] != 1 ||
             readBe(frame + 5, 2) != node_ || !senderBoot || !seq || len > 96 ||
             kHeader + len + kTag != record.len ||
             (!kind && (len || destBoot)) || (kind && destBoot != boot_)) {
+            if (!peer || std::memcmp(peer->mac, record.mac, 6)) reportJoin();
             ++authRejected_;
             continue;
         }
         uint8_t tag[32];
         if (!roomHmac(peer->key, frame, kHeader + len, tag) ||
-            !equalTag(tag, frame + kHeader + len, kTag) || senderBoot < peer->boot) {
+            !equalTag(tag, frame + kHeader + len, kTag)) {
+            reportJoin();
+            ++authRejected_;
+            continue;
+        }
+        if (senderBoot < peer->boot) {
             ++authRejected_;
             continue;
         }

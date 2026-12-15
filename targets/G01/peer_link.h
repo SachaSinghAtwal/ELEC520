@@ -26,6 +26,9 @@ struct PeerMessage {
 class PeerLink {
 public:
     static constexpr size_t kMaxPeers = 5;
+    // Called from poll(), never from the Wi-Fi receive callback.
+    using DeniedJoin = void (*)(uint16_t, const uint8_t*, bool);
+    DeniedJoin onDeniedJoin = nullptr;
 
     bool begin(uint16_t node, const uint8_t staticPmk[16],
                const elec520::keys::PeerKeyEntry* staticPeers, size_t staticPeerCount,

@@ -133,7 +133,8 @@ if bridge_key_path:
 lock = threading.RLock()
 started_mono = time.monotonic()
 
-registry = {"revision": 0, "nodes": {}, "blocked": [], "strikes": {}}   # persisted
+registry = {"revision": 0, "nodes": {}, "blocked": [], "strikes": {},
+            "pending_joins": {}, "denial_cursor": [0, 0]}
 nodes = {}            # node_id -> live node record (not persisted)
 last_telemetry = {}   # <= 3 room IDs -> last accepted (monotonic boot, sequence)
 commands = {}         # command_id -> command record
@@ -173,6 +174,8 @@ def load_registry():
             registry = {
                 "revision": int(data.get("revision", 0)),
                 "nodes": data["nodes"],
+                "pending_joins": data.get("pending_joins", {}),
+                "denial_cursor": data.get("denial_cursor", [0, 0]),
                 "blocked": [int(n) for n in data.get("blocked", []) if 0 <= int(n) <= 65535],
                 "strikes": {str(n): data["strikes"][str(n)] for n in ROOM_IDS
                             if isinstance(data.get("strikes"), dict) and str(n) in data["strikes"]},
@@ -191,8 +194,10 @@ def save_registry():
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, REGISTRY_FILE)
+        return True
     except OSError as exc:
         logger.warning(f"Could not save registry: {exc}")
+        return False
 
 
 # --------------------------------------------------------------------------
@@ -211,6 +216,8 @@ T_COMMAND_RESULT, T_REJECT, T_LOG = 0x34, 0x35, 0x36
 T_ADMISSION_RX = 0x37
 T_VERIFIED_TELEMETRY, T_VERIFIED_HISTORY = 0x38, 0x39
 T_VERIFIED_STATUS, T_VERIFIED_RESULT = 0x3A, 0x3B
+T_DENIED_JOIN = 0x3C
+DENIAL = struct.Struct(">QIH6sB")
 T_POLICY, T_COMMAND, T_SELFTEST = 0xA0, 0xA1, 0xA2
 T_ADMISSION_TX = 0xA3
 T_HISTORY_ACK, T_VERIFIED_POLICY = 0xA4, 0xA5
@@ -544,6 +551,44 @@ def send_policy():
         send_record(T_VERIFIED_POLICY, payload + bridge_tag(b"policy", payload))
 
 
+def join_identity(node, mac):
+    return f"{node}-{mac.hex()}"
+
+
+def hold_join(node, mac, reason, source):
+    # This is a claim, never a peer or a revocation of the real node with this ID.
+    pending = registry["pending_joins"]
+    identity = join_identity(node, mac)
+    if identity in pending:
+        item = pending[identity]
+        item.update(count=item["count"] + 1, source=source, last=time.time())
+        return
+    if len(pending) >= 64:
+        link["blocked_dropped"] += 1
+        return  # Never evict an unreviewed identity to make space.
+    pending[identity] = {"node": node, "mac": mac.hex(":").upper(), "source": source,
+                         "reason": reason, "count": 1, "last": time.time(),
+                         "review": os.urandom(12).hex()}
+    save_registry()
+    add_event("WARN", f"Blocked join from claimed node {node} on {source}. Manual review required.")
+
+
+def denied_join(payload):
+    if len(payload) != DENIAL.size + 32 or bridge_key is None or not hmac.compare_digest(
+            bridge_tag(b"denied", payload[:-32]), payload[-32:]):
+        link["bridge_auth_dropped"] += 1
+        return
+    boot, serial, node, mac, radio = DENIAL.unpack(payload[:-32])
+    if not boot or not serial or node < 2 or not any(mac) or mac[0] & 1 or radio not in (1, 2):
+        link["bad_fields"] += 1
+        return
+    with lock:
+        if [boot, serial] <= registry["denial_cursor"]:
+            return
+        registry["denial_cursor"] = [boot, serial]
+        hold_join(node, mac, "Radio credentials rejected", "ESP-NOW" if radio == 1 else "LoRa")
+
+
 def record_failed_proof(node):
     strikes = registry["strikes"]
     count = min(3, strikes.get(str(node), {}).get("count", 0) + 1)
@@ -663,6 +708,9 @@ def handle_frame(encoded):
     _rx_last_seq = seq
     link["frames_ok"] += 1
     payload = dec[8:8 + length]
+    if rtype == T_DENIED_JOIN:
+        denied_join(payload)
+        return
     if rtype == T_ADMISSION_RX:
         if bridge_key is not None:
             payload, tag = payload[:-32], payload[-32:]
@@ -672,9 +720,24 @@ def handle_frame(encoded):
         with lock:
             if admission is not None:
                 mac = payload[:6]
+                record = payload[6:]
+                if not ((len(record) == 19 and record[0] == 1) or
+                        (len(record) == 73 and record[0] == 3)):
+                    link["bad_fields"] += 1
+                    return
+                node = struct.unpack_from(">H", record, 1)[0]
+                if not admission.matches(node, mac):
+                    if bridge_key is not None:
+                        hold_join(node, mac, "Identity not in roster", "Gateway")
+                    return
+                if join_identity(node, mac) in registry["pending_joins"]:
+                    return
                 admission.set_blocked(registry["blocked"])
-                failed = record_failed_proof if bridge_key is not None else None
-                response = admission.handle(mac, payload[6:], failed)
+                def failed(identity):
+                    record_failed_proof(identity)
+                    hold_join(identity, mac, "Join proof rejected", "Gateway")
+                    admission.cancel_challenge(identity)
+                response = admission.handle(mac, record, failed if bridge_key is not None else None)
                 if response is not None:
                     reply = mac + response
                     send_record(T_ADMISSION_TX, reply if bridge_key is None else reply + bridge_tag(b"admission", reply))
@@ -1156,6 +1219,7 @@ def api_health():
             },
             "provisioned_nodes": sorted(n for n in ROOM_IDS if admission is not None and admission.provisioned(n)),
             "missing_nodes": _missing_provisioned_nodes(),
+            "pending_joins": [dict(item) for item in registry["pending_joins"].values()],
             "link": dict(link),
         }
 
@@ -1295,6 +1359,33 @@ def api_get_command(command_id: str):
         return _command_view(cmd)
 
 
+async def api_review_join(request: Request):
+    # Separate from room registration. A retry cannot change keys or lift a policy block.
+    if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+        return _error(415, "Expected JSON")
+    try:
+        body = await request.json()
+    except ValueError:
+        return _error(400, "Invalid review")
+    if not isinstance(body, dict) or body.get("approve") is not True:
+        return _error(400, "Explicit approval required")
+    with lock:
+        pending = registry["pending_joins"]
+        identity = next((k for k, v in pending.items() if v["review"] == body.get("review")), None)
+        if identity is None:
+            return _error(409, "This request is no longer pending")
+        item = pending.pop(identity)
+        if not save_registry():
+            pending[identity] = item
+            return _error(503, "Could not save approval")
+        node = item["node"]
+        if admission and admission.matches(node, bytes.fromhex(item["mac"].replace(":", ""))):
+            admission.cancel_challenge(node)
+        add_event("INFO", f"Operator approved a fresh authentication attempt for claimed node {node}.")
+    send_scan_request()
+    return {"retry_approved": True}
+
+
 async def api_approve(node_id: int, request: Request):
     if not 0 <= node_id <= 65535:
         return _error(400, "node_id must be 0..65535")
@@ -1378,6 +1469,7 @@ ui.expose_api("GET", "/api/v1/resources/{resource_id}/state", api_resource_state
 ui.expose_api("POST", "/api/v1/commands", api_post_command)
 ui.expose_api("GET", "/api/v1/commands/{command_id}", api_get_command)
 ui.expose_api("POST", "/api/v1/admin/nodes/{node_id}/approve", api_approve)
+ui.expose_api("POST", "/api/v1/admin/joins/approve", api_review_join)
 ui.expose_api("POST", "/api/v1/admin/nodes/{node_id}/revoke", api_revoke)
 ui.expose_api("POST", "/api/v1/admin/scan", api_scan)
 ui.expose_api("GET", "/api/v1/gateway/log", api_gateway_log)
