@@ -32,7 +32,7 @@ DEFAULT_DEVICES = {
     "N02": {
         "node_id": 258,
         "mac": "02:52:00:00:01:02",
-        "mac_verified": False,
+        "mac_verified": True,
     },
     "N03": {
         "node_id": 259,
