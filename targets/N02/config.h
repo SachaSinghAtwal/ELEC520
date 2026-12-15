@@ -16,9 +16,11 @@ constexpr int kScl = 22;
 constexpr uint8_t kPca = 0x40;
 constexpr uint32_t kDebounceMs = 30;
 
-// Set measured channel-0 counts only after bench calibration of both endpoints.
-constexpr uint16_t kClosedCount = 0;
-constexpr uint16_t kOpenCount = 0;
+// N02 positional servo only. Nominal unloaded targets at 50 Hz, not calibrated
+// linkage angles. Set both counts to zero to disable motion.
+constexpr uint16_t kClosedCount = 222;
+constexpr uint16_t kOpenCount = 290;
+constexpr uint32_t kDriveMs = 800;
 
 // ESP32-WROOM RA-02 LoRa pinout (from PINS/ELEC520_Board_Pin_Register_CANDIDATE.csv)
 constexpr uint8_t kLoRaSck = 18;

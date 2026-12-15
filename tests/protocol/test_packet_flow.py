@@ -89,6 +89,41 @@ class PacketFlow(unittest.TestCase):
         self.review(unknown["review"])
         self.assertFalse(a.admission.matches(257, bytes.fromhex("020000000002")))
 
+    def test_window_control_requires_ready_room_and_signed_command(self):
+        a = self.app
+        now = a.time.monotonic()
+        a.gateway.update(last_seen=now, verified_clock=(8, 500, now, True))
+        for node in (257, 258):
+            def report(seq, flags):
+                data = struct.pack(">HQIBBHII", node, 4, seq, 2, flags, 15, 3, 7)
+                frame = a.frame_envelope(a.T_VERIFIED_TELEMETRY, data + a.bridge_tag(b"telemetry", data))
+                a.on_gw_rx(frame.hex())
+            report(1, 1)
+            room, res = a._find_resource(f"n{node}-r2")
+            self.assertFalse(res["writable"])
+            report(2, 3)
+            self.assertEqual(room["resources"][1]["value"], 10000)
+            self.assertEqual((res["writable"], res["min"], res["max"]), (True, 15, 75))
+            body = dict(command_id=f"{node:032x}", resource_id=f"n{node}-r2", action="SET",
+                        value=45, expected_owner_boot_id="4", expected_state_version=7)
+            def post(**changes):
+                request = SimpleNamespace(json=AsyncMock(return_value={**body, **changes}))
+                asyncio.run(a.api_post_command(request))
+            with patch.object(a, "send_record", return_value=True) as send:
+                post(value=14)
+                post(value=76)
+                post(expected_state_version=3)
+                post(lease_ms=600000)
+                send.assert_not_called()
+                post()
+                send.assert_called_once()
+                kind, payload = send.call_args.args
+                self.assertEqual(kind, a.T_VERIFIED_COMMAND)
+                self.assertEqual(payload[-32:], a.bridge_tag(b"command", payload[:-32]))
+                self.assertEqual(struct.unpack_from(">HHHiQII", payload, 16), (node, 2, 1, 45, 4, 7, 0))
+            report(3, 0)
+            self.assertFalse(res["writable"])
+
     def test_accepted_only(self):
         a = self.app
         data = struct.pack(">HQIBBihH", 259, 4, 12, 1, 1, 2080, 0, 2410)

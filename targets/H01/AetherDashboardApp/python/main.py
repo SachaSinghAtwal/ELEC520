@@ -406,10 +406,11 @@ def d_telemetry(r):
             raise ValueError("invalid node 5 reading")
         values = (temperature if flags & 1 else None, co2_ppm if flags & 2 else None)
     elif node in (257, 258) and kind == 2:
-        light, window, light_version, window_version = r.take(">BHII")
-        if light > 1 or window > 180:
+        flags, window, light_version, window_version = r.take(">BHII")
+        # Older room firmware only sends the light bit. Bit 1 requires a ready CH0 driver.
+        if flags & ~3 or window > 180 or (flags & 2 and not 15 <= window <= 75):
             raise ValueError("invalid room state")
-        values = (light * 10000, window, light_version, window_version)
+        values = ((flags & 1) * 10000, window, light_version, window_version, bool(flags & 2))
     elif kind != 3:
         raise ValueError("unsupported production telemetry kind")
     return {"t": "telemetry", "node": node, "boot": boot, "seq": sequence, "kind": kind, "values": values}
@@ -1012,14 +1013,16 @@ def h_telemetry(msg):
         else:
             readings = []
     else:
-        light, window, light_version, window_version = msg["values"]
+        light, window, light_version, window_version, window_ready = msg["values"]
         readings = [(1, "light", "Light", "%", 100, light, light_version),
                     (2, "cover", "Commanded window", "°", 1, window, window_version)]
     for number, kind, label, unit, scale, value, version in readings:
         binary = kind == "light"
+        adjustable = kind == "cover" and window_ready
+        limits = (0, 10000) if binary else (15, 75) if adjustable else (None, None)
         _resource_record(node, number).update(kind=kind, label=label, unit=unit, scale=scale,
-                                              writable=binary, binary=binary, min=0 if binary else None,
-                                              max=10000 if binary else None, value=value, state_version=version,
+                                              writable=binary or adjustable, binary=binary, min=limits[0],
+                                              max=limits[1], value=value, state_version=version,
                                               quality="VALID" if value is not None else "INVALID",
                                               updated=node["last_seen"])
     return True
@@ -1303,6 +1306,8 @@ async def api_post_command(request: Request):
             return _error(400, f"value outside {res['min']}..{res['max']}")
         if res.get("binary") and (value not in (0, 10000) or lease_ms):
             return _error(400, "light requires 0 or 10000 with no lease")
+        if res["kind"] == "cover" and lease_ms:
+            return _error(400, "Window override duration is managed by the room")
         if expected_boot != node["boot"] or expected_sv != res["state_version"]:
             return _error(409, "stale: owner boot or state version changed; refresh and retry")
         if not _gateway_online():
@@ -1311,7 +1316,7 @@ async def api_post_command(request: Request):
             return _error(503, "room node is offline")
         now = time.monotonic()
         bridge_deadline = None
-        if res.get("binary"):
+        if res.get("binary") or res["kind"] == "cover":
             clock = gateway["verified_clock"]
             if bridge_key is None or clock is None or not clock[3] or now - clock[2] >= GATEWAY_OFFLINE_S:
                 return _error(503, "authenticated gateway is offline")

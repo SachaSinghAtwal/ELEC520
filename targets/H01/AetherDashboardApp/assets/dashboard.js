@@ -172,6 +172,7 @@ function refresh() {
       state.rooms = incoming.map(room => ({ ...room, resources: room.resources || [] }));
       const ids = new Set(state.rooms.flatMap(room => room.resources.map(resource => resource.resource_id)));
       for (const [id, command] of state.commands) if (!ids.has(id) && !command.pending) state.commands.delete(id);
+      for (const id of state.drafts.keys()) if (!ids.has(id)) state.drafts.delete(id);
       recordReadings();
     } catch {
       if (owner !== getAddress()) return;
@@ -198,7 +199,10 @@ $('#room-list').addEventListener('click', event => {
   if (button) location.hash = 'rooms/' + encodeURIComponent(button.dataset.room);
 });
 $('#room-detail').addEventListener('input', event => {
-  if (event.target.type === 'range') event.target.closest('form').querySelector('output').textContent = event.target.value;
+  if (event.target.type !== 'range') return;
+  const form = event.target.closest('form');
+  form.querySelector('output').textContent = event.target.value;
+  state.drafts.set(form.dataset.resource, event.target.valueAsNumber);
 });
 $('#room-detail').addEventListener('submit', async event => {
   event.preventDefault();
@@ -210,6 +214,7 @@ $('#room-detail').addEventListener('submit', async event => {
   const fields = new FormData(form);
   const value = fields.has('raw') ? Number(fields.get('raw')) : Math.round(Number(fields.get('value')) * (resource.scale || 1));
   if (!Number.isSafeInteger(value) || value < resource.min || value > resource.max) return;
+  state.drafts.delete(resource.resource_id);
   const update = (message, pending = false, tone = 'neutral') => {
     state.commands.set(resource.resource_id, { message, pending, tone });
     if (page === 'rooms') rooms();
@@ -220,7 +225,7 @@ $('#room-detail').addEventListener('submit', async event => {
     const result = await sendCommand(resource, value, () => update('Queued · awaiting device response', true));
     await refreshAfterChange();
     if (['APPLIED', 'OK'].includes(result.status)) {
-      update(resource.kind === 'cover' ? 'Target accepted by the device.' : 'Device confirmed the command.', false, 'good');
+      update(resource.kind === 'cover' ? `Device accepted ${value}° for 30 seconds.` : 'Device confirmed the command.', false, 'good');
     } else if (result.status === 'UNKNOWN') {
       update('No device confirmation. Check the room before retrying.', false, 'warn');
     } else {
@@ -357,6 +362,7 @@ $('#api-form').addEventListener('submit', async event => {
       state.selectedRoom = '';
       state.history.clear();
       state.commands.clear();
+      state.drafts.clear();
       paint();
       await refreshAfterChange();
     }

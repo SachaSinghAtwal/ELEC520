@@ -68,7 +68,7 @@ export async function sendCommand(resource, raw, pending) {
     value: raw,
     expected_owner_boot_id: resource.owner_boot_id,
     expected_state_version: resource.state_version,
-    lease_ms: resource.kind === 'light' && resource.step === resource.max - resource.min ? 0 : 600000,
+    lease_ms: resource.kind === 'cover' || (resource.kind === 'light' && resource.step === resource.max - resource.min) ? 0 : 600000,
     ttl_ms: 10000
   };
   let result = await request('/commands', body);

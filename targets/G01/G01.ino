@@ -32,7 +32,7 @@ constexpr size_t kMacSize = 6;
 constexpr size_t kTranscriptSize = 40;
 constexpr size_t kAdmissionRecordSize = 73;
 constexpr size_t kTagSize = 32;
-constexpr char kFirmware[] = "G01 final-5n-review";
+constexpr char kFirmware[] = "G01 final-5n-window";
 constexpr char kDeniedDomain[] = "ELEC520 bridge denied v1";
 constexpr char kAdmissionDomain[] = "ELEC520 bridge admission v1";
 constexpr char kPolicyDomain[] = "ELEC520 bridge policy v1";
@@ -494,11 +494,14 @@ void forwardCommand(const Envelope& message, uint32_t now) {
     Device* device = deviceFor(node);
     Result status = Applied;
     const bool isControllableRoom = (node == 257 || node == 258);
+    const auto resource = get16(data + 18);
     if (!device || !device->admitted || isBlocked(node)) {
         status = RejectedAuth;
-    } else if (!isControllableRoom || get16(data + 18) != 1 || get16(data + 20) != 1 ||
+    } else if (!isControllableRoom || (resource != 1 && resource != 2) || get16(data + 20) != 1 ||
                get32(data + 38)) {
         status = Unsupported;
+    } else if (resource == 2 && (get32(data + 22) < 15 || get32(data + 22) > 75)) {
+        status = Range;
     } else if (!liveDeadline(deadline, now) || deadline - now > ttl || ttl > MaxCommandTtl) {
         status = Expired;
     } else if (!ownerBoot || ownerBoot != device->stateBoot || !primary.online(node, now) ||

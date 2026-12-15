@@ -1,5 +1,5 @@
 // N01 - ESP32-WROOM Room A Final Production Firmware (ID 257)
-// Owns local light/window buttons, LED, PCA9685 safety-inhibited servo, and RoomNetwork.
+// Owns local light/window buttons, LED, PCA9685 timed CH0 servo, and RoomNetwork.
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -55,33 +55,13 @@ uint32_t lastSample = 0;
 
 void reportState(uint32_t now) {
     uint8_t record[15] = {static_cast<uint8_t>(roomState.lightOn())};
+    if (servoReady) record[0] |= 2;  // bit 0: light, bit 1: verified window driver available
     writeBe(record + 1, 2, roomState.commandedDegrees());
     writeBe(record + 3, 4, roomState.lightVersion());
     writeBe(record + 7, 4, roomState.windowVersion());
     writeBe(record + 11, 4, now);
     network.send(elec520::net::Bridge, elec520::net::RoomState, record, sizeof(record));
     lastReport = now;
-}
-
-bool handleLightCommand(const PeerMessage& message, uint32_t now) {
-    using namespace elec520::net;
-    if (message.node != Bridge || message.kind != LightCommand || message.len != CommandSize) {
-        return false;
-    }
-    const auto* data = message.data;
-    const Result result = applyLightCommand(
-        roomState, data, message.len, kLocalNodeId, network.boot(), now);
-    if (result == Applied) {
-        digitalWrite(kLight, roomState.lightOn() ? HIGH : LOW);
-        network.history().event(now, 1, 3, roomState.lightOn() ? 10000 : 0);
-    }
-    uint8_t reply[ResultSize]{};
-    std::memcpy(reply, data, 16);
-    writeBe(reply + 16, 2, result);
-    writeBe(reply + 18, 4, roomState.lightOn() ? 10000 : 0);
-    writeBe(reply + 22, 4, roomState.lightVersion());
-    network.send(Bridge, LightResult, reply, sizeof(reply));
-    return result == Applied;
 }
 
 bool writeRegisters(uint8_t reg, const uint8_t* data, size_t size) {
@@ -96,7 +76,9 @@ bool writeRegister(uint8_t reg, uint8_t value) {
 }
 
 bool writeWindow() {
-    const uint16_t count = roomState.commandedDegrees() == kWindow.closedDegrees ? kClosedCount : kOpenCount;
+    constexpr uint32_t span = kWindow.openDegrees - kWindow.closedDegrees;
+    const uint32_t offset = roomState.commandedDegrees() - kWindow.closedDegrees;
+    const uint16_t count = kClosedCount + (offset * (kOpenCount - kClosedCount) + span / 2) / span;
     const uint8_t channel0[] = {
         0, 0, static_cast<uint8_t>(count), static_cast<uint8_t>(count >> 8)
     };
@@ -167,6 +149,37 @@ void updateWindow() {
     digitalWrite(kOutputDisable, LOW);
     Serial.printf("[WINDOW] target_deg=%u pwm_enabled=%d\n",
                   unsigned(roomState.commandedDegrees()), int(servoReady));
+}
+
+bool handleRoomCommand(const PeerMessage& message, uint32_t now) {
+    using namespace elec520::net;
+    if (message.node != Bridge || message.kind != LightCommand || message.len != CommandSize) {
+        return false;
+    }
+    const auto* data = message.data;
+    const bool window = readBe(data + 18, 2) == 2;
+    const auto previous = roomState;
+    Result result = applyRoomCommand(
+        roomState, data, message.len, kLocalNodeId, network.boot(), now, servoReady);
+    if (result == Applied && window) {
+        updateWindow();
+        if (servoReady) {
+            network.history().event(now, 2, 3, roomState.commandedDegrees());
+        } else {
+            roomState = previous;
+            result = Unsupported;
+        }
+    } else if (result == Applied) {
+        digitalWrite(kLight, roomState.lightOn() ? HIGH : LOW);
+        network.history().event(now, 1, 3, roomState.lightOn() ? 10000 : 0);
+    }
+    uint8_t reply[ResultSize]{};
+    std::memcpy(reply, data, 16);
+    writeBe(reply + 16, 2, result);
+    writeBe(reply + 18, 4, window ? roomState.commandedDegrees() : (roomState.lightOn() ? 10000 : 0));
+    writeBe(reply + 22, 4, window ? roomState.windowVersion() : roomState.lightVersion());
+    network.send(Bridge, LightResult, reply, sizeof(reply));
+    return result == Applied;
 }
 
 // Local USB bench control, equivalent to one GPIO33 press.
@@ -242,7 +255,7 @@ void loop() {
     PeerMessage message;
     for (unsigned i = 0; i < 4 && network.poll(message); ++i) {
         if (message.kind == elec520::net::LightCommand) {
-            changed |= handleLightCommand(message, now);
+            changed |= handleRoomCommand(message, now);
             continue;
         }
         if (message.node != elec520::net::Environment ||

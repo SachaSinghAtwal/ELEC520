@@ -171,14 +171,14 @@ function resourceCard(room, resource) {
         <button class="primary" type="submit" data-focus="set-${id}"${disabled}>Turn ${next === resource.max ? 'on' : 'off'}</button></form>`;
     } else {
       const step = (Number.isInteger(resource.step) && resource.step > 0 ? resource.step : scale) / scale;
-      const current = available ? scaled(resource) : resource.min / scale;
+      const current = state.drafts.get(resource.resource_id) ?? (available ? scaled(resource) : resource.min / scale);
       controls = `<form data-resource="${id}"><label>${isCover(resource) ? 'Target position' : 'Set level'} <span><output>${current}</output> ${esc(resource.unit)}</span>
         <input type="range" name="value" min="${resource.min / scale}" max="${resource.max / scale}" step="${step}" value="${current}" data-focus="range-${id}"${disabled}></label>
         <button type="submit" data-focus="set-${id}"${disabled}>${isCover(resource) ? 'Send target' : 'Apply level'}</button></form>`;
     }
   }
   const freshness = valid ? age(resource.age_ms) : available ? 'Last known · ' + age(resource.age_ms) : 'Reading unavailable';
-  const coverNote = resource.kind === 'cover' ? (controls ? ' · Target only' : ' · Remote adjustment unavailable') : '';
+  const coverNote = resource.kind === 'cover' ? (controls ? ' · Target only · 30 s manual override' : ' · Remote adjustment unavailable') : '';
   return `<article class="resource"><div class="metric-top">${icon(key)}<h3>${esc(readingLabel(resource))}</h3></div>
     <div class="reading">${value} <small>${unit}</small></div><p class="muted">${esc(freshness + coverNote)}</p>
     ${controls}${controls && disabled && !command?.pending ? '<p class="muted">Control unavailable until the device is ready.</p>' : ''}
@@ -282,7 +282,7 @@ export function automation() {
   const rules = [
     ['temperature', 'When the temperature reaches 26 °C', 'WROOM profile commands the window open.'],
     ['temperature', 'When the temperature falls to 24 °C', 'WROOM profile commands the window closed.'],
-    ['window', '30 seconds after a local window override', 'Automatic control can resume with the next eligible temperature sample.']
+    ['window', '30 seconds after a local or remote window adjustment', 'Automatic control can resume with the next eligible temperature sample.']
   ];
   const overrides = allResources().filter(({ room, resource }) =>
     resource.kind === 'manual_override' && fresh(room, resource));

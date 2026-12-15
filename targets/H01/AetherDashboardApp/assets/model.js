@@ -10,7 +10,7 @@ export const measurements = [
 ];
 export const delay = 2500;
 export const state = {
-  connected: null, health: null, rooms: [], selectedRoom: '', commands: new Map(),
+  connected: null, health: null, rooms: [], selectedRoom: '', commands: new Map(), drafts: new Map(),
   history: new Map(), logs: [], logCursor: 0, logError: false, blocked: []
 };
 
@@ -32,7 +32,7 @@ export function canWrite(room, resource) {
     ['light', 'cover', 'setpoint'].includes(resource.kind) && resource.actions?.includes('SET') &&
     Number.isInteger(resource.min) && Number.isInteger(resource.max) && resource.min < resource.max &&
     resource.owner_boot_id != null && Number.isInteger(resource.state_version) &&
-    (!isBinary(resource) || state.health.gateway.security_ready);
+    (!(isBinary(resource) || isCover(resource)) || state.health.gateway.security_ready);
 }
 
 export function addReading(id, value, timestamp, now = Date.now()) {
