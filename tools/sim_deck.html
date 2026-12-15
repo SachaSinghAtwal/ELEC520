@@ -4,257 +4,160 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>AETHER · V2 Distributed Scale, HMAC &amp; N03 Failover Sim</title>
+<title>AETHER · 5-Node Hardware &amp; Scale Stress Simulator</title>
 <style>
   :root {
     color-scheme: light dark;
-    --bg-l: #f1f5f9; --bg-d: #090f18;
-    --card-l: #ffffff; --card-d: #111a27;
-    --border-l: #94a3b8; --border-d: #334763;
-    --text-l: #0f172a; --text-d: #f1f5f9;
-    --muted-l: #334155; --muted-d: #9fb3cb;
-    --brand-l: #0369a1; --brand-d: #38bdf8;
-    --p2p-l: #7e22ce; --p2p-d: #c084fc;
-    --ok-l: #047857; --ok-d: #10b981;
-    --bad-l: #b91c1c; --bad-d: #f87171;
-    --warn-l: #b45309; --warn-d: #fbbf24;
-    --bg: var(--bg-l); --card: var(--card-l); --border: var(--border-l);
-    --text: var(--text-l); --muted: var(--muted-l); --brand: var(--brand-l);
-    --p2p: var(--p2p-l); --ok: var(--ok-l); --bad: var(--bad-l); --warn: var(--warn-l);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: var(--bg-d); --card: var(--card-d); --border: var(--border-d);
-      --text: var(--text-d); --muted: var(--muted-d); --brand: var(--brand-d);
-      --p2p: var(--p2p-d); --ok: var(--ok-d); --bad: var(--bad-d); --warn: var(--warn-d);
-    }
-  }
-  @supports (color: light-dark(white, black)) {
-    :root {
-      --bg: light-dark(var(--bg-l), var(--bg-d));
-      --card: light-dark(var(--card-l), var(--card-d));
-      --border: light-dark(var(--border-l), var(--border-d));
-      --text: light-dark(var(--text-l), var(--text-d));
-      --muted: light-dark(var(--muted-l), var(--muted-d));
-      --brand: light-dark(var(--brand-l), var(--brand-d));
-      --p2p: light-dark(var(--p2p-l), var(--p2p-d));
-      --ok: light-dark(var(--ok-l), var(--ok-d));
-      --bad: light-dark(var(--bad-l), var(--bad-d));
-      --warn: light-dark(var(--warn-l), var(--warn-d));
-    }
+    --bg: light-dark(#f1f5f9, #090f18);
+    --card: light-dark(#ffffff, #111a27);
+    --border: light-dark(#94a3b8, #334763);
+    --text: light-dark(#0f172a, #f1f5f9);
+    --muted: light-dark(#334155, #9fb3cb);
+    --brand: light-dark(#0369a1, #38bdf8);
+    --p2p: light-dark(#7e22ce, #c084fc);
+    --ok: light-dark(#047857, #10b981);
+    --bad: light-dark(#b91c1c, #f87171);
+    --warn: light-dark(#b45309, #fbbf24);
   }
   * { box-sizing: border-box; }
-  html { accent-color: var(--brand); }
-  body {
-    margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-    background: var(--bg); color: var(--text); line-height: 1.45;
-  }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); line-height: 1.42; }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   button, select, input, a.btn { font: inherit; color: inherit; }
-  code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 
   .topbar {
-    position: sticky; top: 0; z-index: 20;
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: .5rem; padding: .48rem 1rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--card);
+    position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: .5rem; padding: .48rem 1rem; border-bottom: 1px solid var(--border); background: var(--card);
   }
-  .brand-row { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
-  .brand-row h1 { margin: 0; font-size: .95rem; letter-spacing: .04em; white-space: nowrap; }
-  .pill {
-    font-size: .74rem; font-weight: 600; padding: .18rem .52rem; border-radius: 999px;
-    border: 1px solid var(--border); color: var(--text); white-space: nowrap;
-    background: color-mix(in oklab, var(--card) 85%, var(--bg));
-  }
+  .brand-row, .btn-row { display: flex; align-items: center; gap: .42rem; flex-wrap: wrap; }
+  .brand-row h1 { margin: 0; font-size: .95rem; letter-spacing: .04em; }
+  .pill { font-size: .74rem; font-weight: 600; padding: .18rem .52rem; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
   .pill.ok { border-color: var(--ok); color: var(--ok); }
   .pill.bad { border-color: var(--bad); color: var(--bad); background: color-mix(in oklab, var(--bad) 12%, var(--card)); }
   .pill.warn { border-color: var(--warn); color: var(--warn); background: color-mix(in oklab, var(--warn) 12%, var(--card)); }
 
-  .btn-row { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
   button, a.btn {
-    border: 1px solid var(--border); background: transparent; border-radius: 8px;
-    padding: .38rem .72rem; font-size: .8rem; font-weight: 600; cursor: pointer;
-    text-decoration: none; display: inline-flex; align-items: center; gap: .32rem;
-    transition: background .12s ease, border-color .12s ease;
+    border: 1px solid var(--border); background: transparent; border-radius: 8px; padding: .35rem .66rem;
+    font-size: .79rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: .3rem;
   }
   button:hover:not(:disabled), a.btn:hover { background: color-mix(in oklab, var(--brand) 12%, transparent); }
   button.primary { background: var(--brand); color: #04131c; border-color: transparent; }
-  button.primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--brand); }
   button.warn { border-color: var(--bad); color: var(--bad); }
   button.p2p { border-color: var(--p2p); color: var(--p2p); }
-  button.step-active {
-    border-color: var(--brand);
-    background: color-mix(in oklab, var(--brand) 18%, transparent);
-    box-shadow: inset 0 0 0 1px var(--brand);
-  }
-  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.step-active { border-color: var(--brand); background: color-mix(in oklab, var(--brand) 18%, transparent); box-shadow: inset 0 0 0 1px var(--brand); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
 
   .pop-wrap { position: relative; display: inline-block; }
   #scale-menu {
-    padding: .45rem; border-radius: 10px;
-    border: 1px solid var(--border); background: var(--card); color: var(--text);
-    box-shadow: 0 10px 28px rgba(0,0,0,.35); min-width: 230px;
+    padding: .45rem; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+    box-shadow: 0 10px 28px rgba(0,0,0,.35); min-width: 265px;
   }
-  @supports (position-area: block-end) {
-    #scale-menu {
-      inset: auto;
-      margin: .35rem 0 0;
-      position-area: block-end span-inline-start;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-    }
-  }
-  #scale-menu:is(:popover-open, .\:popover-open, .open-fallback) {
-    display: flex; flex-direction: column; gap: .35rem;
-  }
-  @supports not selector(:popover-open) {
-    #scale-menu:not(.\:popover-open):not(.open-fallback) { display: none; }
-  }
+  #scale-menu:is(:popover-open, .open-fallback) { display: flex; flex-direction: column; gap: .34rem; }
+  #scale-menu:not(:popover-open):not(.open-fallback) { display: none; }
   #scale-menu button { width: 100%; justify-content: flex-start; }
 
-  .showcase-strip {
-    max-width: 1520px; margin: .75rem auto 0; padding: 0 1.15rem;
-    display: flex; flex-direction: column; gap: .5rem;
-  }
-  .story-box {
-    border-left: 4px solid var(--brand);
-    background: color-mix(in oklab, var(--brand) 9%, var(--card));
-    padding: .62rem .9rem; border-radius: 8px;
-    border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
-    font-size: .86rem;
-  }
-  .story-box strong { display: block; margin-bottom: .12rem; }
+  .strip { max-width: 1560px; margin: .65rem auto 0; padding: 0 1.1rem; display: flex; flex-direction: column; gap: .48rem; }
+  .banner-row { display: grid; grid-template-columns: 1fr auto; gap: .6rem; align-items: center; }
+  @media (max-width: 900px) { .banner-row { grid-template-columns: 1fr; } }
+  .story-box { border-left: 4px solid var(--brand); background: color-mix(in oklab, var(--brand) 9%, var(--card)); padding: .56rem .88rem; border-radius: 8px; border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: .83rem; }
+  .story-box strong { display: block; margin-bottom: .08rem; }
+  .bottleneck-box { border: 1px solid var(--ok); background: color-mix(in oklab, var(--ok) 11%, var(--card)); color: var(--ok); border-radius: 8px; padding: .52rem .82rem; font-size: .81rem; font-weight: 700; min-width: 265px; }
+  .bottleneck-box.warn { border-color: var(--warn); background: color-mix(in oklab, var(--warn) 12%, var(--card)); color: var(--warn); }
+  .bottleneck-box.bad { border-color: var(--bad); background: color-mix(in oklab, var(--bad) 14%, var(--card)); color: var(--bad); }
 
-  .layout {
-    display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: .9rem;
-    padding: .8rem 1.15rem 1.3rem; max-width: 1520px; margin: 0 auto;
-  }
-  @media (max-width: 1020px) { .layout { grid-template-columns: 1fr; } }
-  .card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    padding: .85rem 1rem;
-  }
-  .main-col, .side-col { display: flex; flex-direction: column; gap: .85rem; }
-  .section-head {
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-    gap: .5rem; margin-bottom: .5rem;
-  }
-  .section-head h2 { margin: 0; font-size: .86rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-  .legend { display: flex; flex-wrap: wrap; gap: .7rem; font-size: .76rem; color: var(--muted); }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: .82rem; padding: .7rem 1.1rem 1.2rem; max-width: 1560px; margin: 0 auto; }
+  @media (max-width: 1040px) { .layout { grid-template-columns: 1fr; } }
+  .main-col, .side-col { display: flex; flex-direction: column; gap: .78rem; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: .8rem .95rem; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .45rem; margin-bottom: .42rem; }
+  .section-head h2 { margin: 0; font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: .6rem; font-size: .73rem; color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 
-  #topo-wrap { position: relative; width: 100%; height: 490px; }
+  #topo-wrap { position: relative; width: 100%; height: 465px; }
   #topo-canvas { width: 100%; height: 100%; display: block; border-radius: 8px; cursor: crosshair; }
-  #tooltip {
-    position: absolute; pointer-events: none; padding: .35rem .55rem; font-size: .76rem;
-    background: var(--card); color: var(--text); border: 1px solid var(--brand); border-radius: 6px;
-    box-shadow: 0 6px 18px rgba(0,0,0,.28); white-space: nowrap; display: none; z-index: 5;
-  }
-  .inspector {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: .6rem; padding-top: .65rem; margin-top: .5rem; border-top: 1px solid var(--border);
-    font-size: .83rem;
-  }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: .75rem; }
-  .kpi-val { font-size: clamp(1rem, 1.3vw, 1.18rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: .12rem 0; white-space: nowrap; }
-  .kpi-sub { font-size: .75rem; color: var(--muted); }
-  .kpi-why { font-size: .73rem; color: var(--muted); margin-top: .32rem; border-top: 1px dashed var(--border); padding-top: .28rem; }
-  progress { width: 100%; height: 8px; margin-top: .3rem; }
+  #tooltip { position: absolute; pointer-events: none; padding: .34rem .54rem; font-size: .74rem; background: var(--card); border: 1px solid var(--brand); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.28); white-space: nowrap; display: none; z-index: 5; }
+  .inspector { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .52rem; padding-top: .56rem; margin-top: .45rem; border-top: 1px solid var(--border); font-size: .81rem; }
 
-  details.proof {
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    padding: .65rem .95rem; font-size: .83rem;
-  }
-  details.proof summary { cursor: pointer; font-weight: 700; }
-  .proof-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-    gap: .85rem; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--border);
-  }
-  .proof-grid ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(198px, 1fr)); gap: .7rem; }
+  .kpi-val { font-size: clamp(.95rem, 1.15vw, 1.1rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: .08rem 0; white-space: normal; line-height: 1.22; }
+  .kpi-sub { font-size: .73rem; color: var(--muted); }
+  progress { width: 100%; height: 8px; margin-top: .22rem; }
 
-  .wire-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .75rem; }
-  .wire-box {
-    border: 1px solid var(--border); border-radius: 8px; padding: .55rem .7rem;
-    font-family: ui-monospace, Consolas, monospace; font-size: .74rem;
-  }
-  .wire-hex { word-break: break-all; color: var(--brand); margin-top: .25rem; font-size: .72rem; }
+  .sweep-table { width: 100%; border-collapse: collapse; font-size: .75rem; margin-top: .4rem; }
+  .sweep-table th, .sweep-table td { padding: .34rem .44rem; border-bottom: 1px solid var(--border); text-align: left; font-variant-numeric: tabular-nums; }
+  .sweep-table th { color: var(--muted); text-transform: uppercase; font-size: .69rem; }
 
-  .ctrl { display: flex; flex-direction: column; gap: .22rem; margin-bottom: .72rem; }
-  .ctrl-top { display: flex; justify-content: space-between; font-size: .82rem; font-weight: 600; }
-  .ctrl-why { font-size: .73rem; color: var(--muted); }
+  .wire-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: .7rem; }
+  .wire-box { border: 1px solid var(--border); border-radius: 8px; padding: .5rem .65rem; font-family: ui-monospace, Consolas, monospace; font-size: .72rem; }
+  .wire-hex { word-break: break-all; color: var(--brand); margin-top: .2rem; font-size: .7rem; }
+
+  .ctrl { display: flex; flex-direction: column; gap: .18rem; margin-bottom: .6rem; }
+  .ctrl-top { display: flex; justify-content: space-between; font-size: .79rem; font-weight: 600; }
+  .ctrl-why { font-size: .71rem; color: var(--muted); }
   .ctrl input[type="range"] { width: 100%; }
-  .ctrl select { width: 100%; padding: .3rem .45rem; border-radius: 6px; border: 1px solid var(--border); background: var(--card); font-size: .8rem; }
-  .chk { display: flex; align-items: center; gap: .5rem; font-size: .82rem; font-weight: 600; margin-bottom: .62rem; cursor: pointer; }
-  .atk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; margin-bottom: .5rem; }
-  #spark-canvas { width: 100%; height: 84px; display: block; }
+  .ctrl select { width: 100%; padding: .26rem .4rem; border-radius: 6px; border: 1px solid var(--border); background: var(--card); font-size: .78rem; }
+  .chk { display: flex; align-items: center; gap: .45rem; font-size: .79rem; font-weight: 600; margin-bottom: .46rem; cursor: pointer; }
+  .atk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: .42rem; }
+  #spark-canvas { width: 100%; height: 80px; display: block; }
 
-  .feed {
-    --sb-thumb: color-mix(in oklab, var(--muted) 65%, transparent);
-    --sb-track: color-mix(in oklab, var(--bg) 70%, transparent);
-    scrollbar-color: var(--sb-thumb) var(--sb-track);
-    scrollbar-width: thin;
-    list-style: none; margin: 0; padding: 0 4px 0 0; max-height: 295px; overflow-y: auto;
-    font-family: ui-monospace, Consolas, monospace; font-size: .73rem;
-    display: flex; flex-direction: column; gap: .32rem;
-  }
-  @supports not (scrollbar-color: auto) {
-    .feed { scrollbar-width: auto; }
-    .feed::-webkit-scrollbar { width: 8px; }
-    .feed::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 4px; }
-    .feed::-webkit-scrollbar-track { background: var(--sb-track); }
-  }
-  .feed li { padding: .3rem .45rem; border-radius: 6px; border-left: 3px solid var(--brand); background: color-mix(in oklab, var(--brand) 8%, transparent); overflow-wrap: anywhere; }
+  .feed { scrollbar-width: thin; list-style: none; margin: 0; padding: 0 4px 0 0; max-height: 265px; overflow-y: auto; font-family: ui-monospace, Consolas, monospace; font-size: .71rem; display: flex; flex-direction: column; gap: .26rem; }
+  .feed li { padding: .26rem .4rem; border-radius: 5px; border-left: 3px solid var(--brand); background: color-mix(in oklab, var(--brand) 8%, transparent); overflow-wrap: anywhere; }
   .feed li.bad { border-left-color: var(--bad); background: color-mix(in oklab, var(--bad) 10%, transparent); }
   .feed li.warn { border-left-color: var(--warn); background: color-mix(in oklab, var(--warn) 10%, transparent); }
   .feed li.ok { border-left-color: var(--ok); background: color-mix(in oklab, var(--ok) 10%, transparent); }
   .feed li.p2p { border-left-color: var(--p2p); background: color-mix(in oklab, var(--p2p) 10%, transparent); }
-
-  @media (forced-colors: active) {
-    .card, button, a.btn, .pill, .story-box, #scale-menu { border: 1px solid CanvasText; }
-    button.step-active { outline: 2px solid Highlight; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    * { scroll-behavior: auto !important; transition: none !important; }
-  }
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="brand-row">
-    <h1>AETHER · V2 SCALE &amp; P2P SIM</h1>
+    <h1>AETHER V2 · 5-NODE HARDWARE &amp; SCALE SIMULATOR</h1>
     <span class="pill ok" id="badge-mode">● COORD G01</span>
     <span class="pill" id="badge-scale">Connecting…</span>
     <span class="pill" id="badge-link">ESP-NOW LMK</span>
+    <span class="pill" id="badge-keygen">keyGen 0x98af7fc1</span>
   </div>
   <div class="btn-row">
-    <button type="button" id="btn-p2p-gossip" class="p2p">P2P Gossip Wave</button>
-    <button type="button" id="btn-toggle-g01" class="warn">Kill G01 (N03 Failover)</button>
+    <button type="button" id="btn-active-scan">Active Scan (0xA7)</button>
+    <button type="button" id="btn-sweep" class="p2p">Run Stress Sweep</button>
+    <button type="button" id="btn-toggle-g01" class="warn">Kill G01 (N03 Coord)</button>
+    <button type="button" id="btn-toggle-h01" class="warn">Kill H01 Host</button>
     <div class="pop-wrap">
-      <button type="button" id="btn-scale-pop" popovertarget="scale-menu">Scale Fleet ▾</button>
-      <div id="scale-menu" popover="auto" aria-label="Fleet and fault actions">
-        <button type="button" id="btn-wave50">+50 Rooms</button>
-        <button type="button" id="btn-cap300">300 Rooms on 1 GW (No 255 Cap)</button>
-        <button type="button" id="btn-shard500">4×GW Shards → 500</button>
-        <button type="button" id="btn-shard1000" class="primary">Stress 4×GW → 1,000</button>
-        <button type="button" id="btn-toggle-h01" class="warn">Kill / Restore H01 Host</button>
+      <button type="button" id="btn-scale-pop" popovertarget="scale-menu">Pod Presets ▾</button>
+      <div id="scale-menu" popover="auto">
+        <button type="button" id="btn-pod1">1 Pod · 5N on 1 GW (Stock HW LMK, 5N/GW)</button>
+        <button type="button" id="btn-pod2-2gw">2 Pods · 10N on 2 GWs (Stock LMK + Failover)</button>
+        <button type="button" id="btn-pod20-20gw">20 Pods · 100N on 20 GWs (Stock LMK, 5N/GW)</button>
+        <button type="button" id="btn-pod4">4 Pods · 20N on 1 GW (20-Peer HW Table, App-HMAC)</button>
+        <button type="button" id="btn-wave5">+1 Pod (+5 Roles)</button>
+        <button type="button" id="btn-uart200">40 Pods · 200N on 1 GW (UART Saturation Test)</button>
+        <button type="button" id="btn-pod40-4gw">40 Pods · 200N on 10 GWs (20N/GW · HW 20-Peer)</button>
+        <button type="button" id="btn-shard500">100 Pods · 500N on 25 GWs (20N/GW · HW 20-Peer)</button>
+        <button type="button" id="btn-shard1000" class="primary">200 Pods · 1,000N on 50 GWs (20N/GW · HW 20-Peer)</button>
+        <button type="button" id="btn-rotate-keygen">Rotate KeyGen (NVS Purge)</button>
       </div>
     </div>
-    <a class="btn" href="/" target="_blank" rel="noopener">V2 Room UI (/) ↗</a>
+    <a class="btn" href="/" target="_blank" rel="noopener">H01 UNO Q UI (/) ↗</a>
   </div>
 </header>
 
-<section class="showcase-strip" aria-label="Guided examiner walkthrough">
+<section class="strip">
   <div class="btn-row">
-    <button type="button" data-step="1" class="step-active">1 · Baseline (200 · HMAC)</button>
-    <button type="button" data-step="2">2 · 3-Strike &amp; Auth Defense</button>
-    <button type="button" data-step="3">3 · 8 Fallacies Storm</button>
-    <button type="button" data-step="4">4 · LoRa 433.92 (8s Guard)</button>
-    <button type="button" data-step="5">5 · 4×GW Shards (1,000)</button>
-    <button type="button" data-step="6">6 · Kill G01 → N03 Failover</button>
+    <button type="button" data-step="1" class="step-active">1 · 1-Pod Bench (N01..N05)</button>
+    <button type="button" data-step="2">2 · N03→N01/N02 Hysteresis</button>
+    <button type="button" data-step="3">3 · 3-Strike + 0xA7 Scan</button>
+    <button type="button" data-step="4">4 · Single-GW UART Stress</button>
+    <button type="button" data-step="5">5 · LoRa 433.92 Cooldown/ALOHA</button>
+    <button type="button" data-step="6">6 · Sharded 1,000N (50 GWs · 20/GW)</button>
+    <button type="button" data-step="7">7 · Outage P2P + 35m Wrap</button>
   </div>
-  <div class="story-box" id="story-box">
-    <strong id="story-title">Ready · V2 Production Stack (H01 + G01 + N01/N02/N03 + Scaled Fleet)</strong>
-    <span id="story-body">Runs real V2 HMAC-SHA256 admission (`admission.py`), SQLite history store (`history_store.py`), 3-strike blocking, N03 (259) failover, and closest-neighbor P2P mesh. Click any room or run steps 1–6.</span>
+  <div class="banner-row">
+    <div class="story-box">
+      <strong id="story-title">Ready · Aether V2 Stack (UNO Q + XIAO C6 G01 + N01..N05)</strong>
+      <span id="story-body">Runs consolidated targets/ V2 firmware models with authenticated 15..75° window control, denied-join review, and live packet flow on /. Click any device below or run steps 1–7.</span>
+    </div>
+    <div class="bottleneck-box" id="bottleneck-box">Primary Bottleneck: Measuring…</div>
   </div>
 </section>
 
@@ -262,24 +165,27 @@
   <section class="main-col">
     <div class="card">
       <div class="section-head">
-        <h2>3-Tier Architecture &amp; Closest-Neighbor Mesh</h2>
+        <h2>AETHER Architecture: Host (H01) → Gateway (G0x) → Field Pods (N01..N05)</h2>
         <div class="legend">
-          <span><i class="dot" style="background:#10b981"></i>Admitted Room</span>
-          <span><i class="dot" style="background:#fbbf24"></i>★ N03 Backup Coord</span>
-          <span><i class="dot" style="background:#c084fc"></i>Closest ESP32 P2P Link</span>
-          <span><i class="dot" style="background:#e879f9"></i>P2P Ripple / History ACK</span>
-          <span><i class="dot" style="background:#ef4444"></i>Blocked (✕) / Attack</span>
+          <span><i class="dot" style="background:#38bdf8"></i>Actuator (WROOM)</span>
+          <span><i class="dot" style="background:#fbbf24"></i>Env/Coord (C6)</span>
+          <span><i class="dot" style="background:#2dd4bf"></i>Water/Lx (C6)</span>
+          <span><i class="dot" style="background:#a78bfa"></i>Temp/CO₂ (C6)</span>
+          <span><i class="dot" style="background:#c084fc"></i>Intra-Pod P2P</span>
+          <span><i class="dot" style="background:#ef4444"></i>Blocked / Offline</span>
         </div>
       </div>
+      <div class="ctrl-why" style="margin-bottom:.38rem;">Shows UNO Q, XIAO C6 gateway shards, and real intra-pod peer links from targets/keys/manage_keys.py (N03 to N01/N02, N04 to N05). Pods stay independent across gateways so every node fits PeerLink::kMaxPeers=5. Click a G0x box to toggle that shard offline, or click any node to inspect it.</div>
       <div id="topo-wrap">
-        <canvas id="topo-canvas" aria-label="Interactive 3-tier topology of H01 UNO Q, G01..G04 HMAC bridges, N03 backup coordinator, and ESP32 closest-neighbor mesh"></canvas>
+        <canvas id="topo-canvas"></canvas>
         <div id="tooltip" role="status"></div>
       </div>
       <div class="inspector">
-        <span id="sel-summary">Click any room to inspect its state and physically closest ESP32 peer.</span>
+        <span id="sel-summary">Click any node to inspect its MCU role, RAM, RoomHistory ring, and controls.</span>
         <div class="btn-row">
-          <button type="button" id="btn-ping-closest" class="p2p" disabled>Ping Closest ESP32 (HMAC P2P)</button>
-          <button type="button" id="btn-cmd-light" disabled>Toggle Light (via G01)</button>
+          <button type="button" id="btn-act-primary" disabled>Role Action</button>
+          <button type="button" id="btn-act-secondary" disabled>Secondary</button>
+          <button type="button" id="btn-p2p-pod" class="p2p" disabled>Pod P2P</button>
           <button type="button" id="btn-revoke-sel" disabled>Revoke / Re-Admit</button>
         </div>
       </div>
@@ -287,128 +193,94 @@
 
     <div class="kpis">
       <div class="card">
-        <div class="kpi-sub">Admitted Verified Rooms</div>
+        <div class="kpi-sub">Admitted Nodes &amp; LMK Cap</div>
         <div class="kpi-val" id="kpi-online">0 / 0</div>
-        <div class="kpi-sub" id="kpi-shards">1 Bridge shard · 0 revoked</div>
-        <div class="kpi-why">V2 Security: 32-byte per-node secrets remove the 255 Simple8 limit; 4 bridges shard RF &amp; UART.</div>
+        <div class="kpi-sub" id="kpi-shards">0 pods · 0/6 LMK · 0 rev</div>
       </div>
       <div class="card">
-        <div class="kpi-sub">Failover, P2P &amp; History</div>
-        <div class="kpi-val" id="kpi-p2p">Coord: G01 (T1)</div>
-        <div class="kpi-sub" id="kpi-p2p-sub">0 P2P · History: 0 buf / 0 SQLite ACK</div>
-        <div class="kpi-why">G01 outage elects <code>N03 (259)</code>; 10s outage windows commit to SQLite via <code>T_HISTORY_ACK</code>.</div>
+        <div class="kpi-sub">M15 UART BW (115200B) &amp; Queues</div>
+        <div class="kpi-val" id="kpi-uart">0% (0 B/s)</div>
+        <progress id="uart-prog" max="100" value="0"></progress>
+        <div class="kpi-sub" id="kpi-rate">RX[12]=0 (0 drp) · Out[8]=0 (0 drp)</div>
       </div>
       <div class="card">
-        <div class="kpi-sub">Link Latency (p50 / p99)</div>
-        <div class="kpi-val" id="kpi-lat">0 / 0 ms</div>
-        <div class="kpi-sub" id="kpi-retries">0% coll · 0 retries</div>
-        <div class="kpi-why">Fallacy #2: RF jitter, CSMA/CA contention &amp; UART serialization prevent zero latency.</div>
+        <div class="kpi-sub">Radio Airtime &amp; LoRa 8s Guard</div>
+        <div class="kpi-val" id="kpi-airtime">ESP 0% · LoRa 0%</div>
+        <div class="kpi-sub" id="kpi-lora-sub">ToA 112.9 ms · 0 skips · 0% ALOHA</div>
       </div>
       <div class="card">
-        <div class="kpi-sub">115200-Baud UART FIFO</div>
-        <div class="kpi-val" id="kpi-uart">0%</div>
-        <progress id="uart-prog" max="100" value="0">0%</progress>
-        <div class="kpi-sub" id="kpi-rate">0 B/s · queue 0/4096 B · 0 overflows</div>
-        <div class="kpi-why">Fallacy #3/#8: Real <code>11,520 B/s</code> serial budget drains COBS frames to H01 UNO Q.</div>
+        <div class="kpi-sub">Measured Memory (MCU DRAM + H01)</div>
+        <div class="kpi-val" id="kpi-ram">G01 48.1 KB</div>
+        <div class="kpi-sub" id="kpi-ram-sub">H01 0 MB · SQLite 0 KB · Ring 0/180</div>
       </div>
       <div class="card">
-        <div class="kpi-sub">HMAC-SHA256 Defense</div>
-        <div class="kpi-val" id="kpi-blocked">0 blocked</div>
+        <div class="kpi-sub">G01 CPU, Latency &amp; Security</div>
+        <div class="kpi-val" id="kpi-lat">0/0 ms · CPU 0%</div>
         <div class="kpi-sub" id="kpi-sec-detail">3-Strike 0 · Spoof 0 · Tamper 0 · Replay 0</div>
-        <div class="kpi-why">Fallacy #4: 128-bit tags, boot+seq replay checks &amp; 3-strike policy fail closed.</div>
+      </div>
+    </div>
+
+    <div class="card" id="sweep-card" style="display:none;">
+      <div class="section-head"><h2>Measured Breaking-Point Stress Sweep</h2></div>
+      <div style="overflow-x:auto;">
+        <table class="sweep-table">
+          <thead><tr><th>Configuration</th><th>Joined</th><th>Peers/GW</th><th>UART BW</th><th>Drops</th><th>G01 RAM</th><th>LoRa ALOHA</th><th>Primary Bottleneck</th></tr></thead>
+          <tbody id="sweep-tbody"></tbody>
+        </table>
       </div>
     </div>
 
     <div class="card">
       <div class="section-head">
-        <h2>Live Wire-Proof Inspector (Real Captured Hex Bytes)</h2>
-        <span class="kpi-sub">Updates live from HMAC PeerLink &amp; M15 COBS UART encoders</span>
+        <h2>Live Captured Wire Bytes (PeerLink + M15 UART)</h2>
+        <span class="kpi-sub" id="kpi-cmds">0 cmds · 0 window flips · 0 ACK</span>
       </div>
       <div class="wire-grid">
-        <div class="wire-box">
-          <div id="wire-m05-meta">PeerLink HMAC-SHA256 Frame: waiting…</div>
-          <div class="wire-hex" id="wire-m05-hex">—</div>
-        </div>
-        <div class="wire-box">
-          <div id="wire-m15-meta">M15 UART COBS+CRC32C Frame: waiting…</div>
-          <div class="wire-hex" id="wire-m15-hex">—</div>
-        </div>
+        <div class="wire-box"><div id="wire-m05-meta">PeerLink HMAC-SHA256: waiting…</div><div class="wire-hex" id="wire-m05-hex">—</div></div>
+        <div class="wire-box"><div id="wire-m15-meta">M15 UART COBS+CRC32C: waiting…</div><div class="wire-hex" id="wire-m15-hex">—</div></div>
       </div>
     </div>
 
     <div class="card">
       <div class="section-head">
-        <h2>Throughput (fps, green) &amp; p99 Latency (ms, amber)</h2>
-        <span class="kpi-sub" id="kpi-cmds">0 verified commands · 0 reboots recovered</span>
+        <h2>Live Throughput (fps) &amp; p99 Latency (ms)</h2>
+        <span class="kpi-sub" id="kpi-p2p-summary">Coord: G01 · 0 P2P</span>
       </div>
-      <canvas id="spark-canvas" aria-label="Rolling frames per second and p99 latency sparkline"></canvas>
+      <canvas id="spark-canvas"></canvas>
     </div>
-
-    <details class="proof">
-      <summary>Verification Scope: V2 software and simulated radio behaviour</summary>
-      <div class="proof-grid">
-        <div>
-          <strong>V2 dashboard running locally</strong>
-          <ul>
-            <li><code>admission.py</code> &amp; <code>main.py</code>: HMAC-SHA256 challenge/proof/grant (`ELEC520 admission v1`), 3-strike blocking on N01/N02/N03, signed <code>T_VERIFIED_COMMAND</code>/<code>TELEMETRY</code>, and Snapshot API.</li>
-            <li><code>history_store.py</code>: 10s outage window binary validation &amp; SQLite <code>store_history()</code> + authenticated <code>T_HISTORY_ACK (0xA4)</code>.</li>
-            <li><code>peer_link.cpp</code> wire model: 27-byte header + 16-byte HMAC-SHA256 tag + boot/sequence monotonic replay guard.</li>
-          </ul>
-        </div>
-        <div>
-          <strong>Physics-Modeled Wireless &amp; Scale Channel</strong>
-          <ul>
-            <li><strong>Closest-Neighbor Mesh</strong>: spatial 2D wing layout pairs each room with its nearest <code>&lt;= 5</code> physical peers (Euclidean meters) + direct <code>N03↔N01/N02</code> subscriptions.</li>
-            <li><strong>UK 433.92 MHz LoRa vs ESP-NOW</strong>: <code>1.2 ms</code> ESP-NOW LMK vs <code>68 ms</code> LoRa SF7 (`lora_link.cpp` 8s TX guard profile) + CSMA/CA collision model.</li>
-            <li><strong>115200-Baud UART FIFO</strong>: real <code>4,096 B/GW</code> byte queue draining at <code>11,520 B/s</code>.</li>
-          </ul>
-        </div>
-      </div>
-    </details>
   </section>
 
   <aside class="side-col">
     <div class="card">
-      <div class="section-head"><h2>8 Fallacies &amp; Security Controls</h2></div>
-      <div class="ctrl">
-        <label class="ctrl-top" for="sl-loss"><span>Packet Loss (Fallacy #1)</span><span id="lbl-loss">2%</span></label>
-        <input id="sl-loss" type="range" min="0" max="40" step="1" value="2">
-        <span class="ctrl-why">Injects RF drops; admission &amp; P2P gossip retry automatically with backoff.</span>
+      <div class="section-head"><h2>Distributability Stress Controls</h2></div>
+      <div class="ctrl"><label class="ctrl-top" for="sl-rate"><span>Telemetry Rate Multiplier</span><span id="lbl-rate">1×</span></label><input id="sl-rate" type="range" min="1" max="10" step="0.5" value="1"><span class="ctrl-why">Higher multipliers send sensor and actuator frames more often, up to 10x cadence. Expect UART utilization and Out[8] queue drops to climb once traffic crosses 11,520 B/s (~2x rate on 200 nodes).</span></div>
+      <div class="ctrl"><label class="ctrl-top" for="sl-temp"><span>Pod Env Temperature (N03 259)</span><span id="lbl-temp">22.4 °C</span></label><input id="sl-temp" type="range" min="18" max="32" step="0.5" value="22.4"><span class="ctrl-why">Setting 26°C or higher triggers pod hysteresis to open windows (75°), and 24°C or lower closes them (15°). Actuators respond directly over P2P even when UNO Q and gateways are down.</span></div>
+      <div class="ctrl"><label class="ctrl-top" for="sl-loss"><span>RF Packet Loss</span><span id="lbl-loss">2%</span></label><input id="sl-loss" type="range" min="0" max="40" step="1" value="2"><span class="ctrl-why">Higher percentages drop more air frames across the 4-frame admission handshake. Expect handshake retries to climb and join rates to fall once loss passes 20%.</span></div>
+      <div class="ctrl"><label class="ctrl-top" for="sl-lat"><span>RF Latency / Jitter</span><span id="lbl-lat">8 ms</span></label><input id="sl-lat" type="range" min="0" max="150" step="2" value="8"><span class="ctrl-why">Higher values add radio propagation delay and slow admission turnaround. Expect the p50/p99 latency card to rise alongside this slider.</span></div>
+      <div class="ctrl"><label class="ctrl-top" for="sel-link"><span>Transport Profile</span></label><select id="sel-link"><option value="espnow">ESP-NOW LMK + UART (1.2 ms)</option><option value="lora">LoRa 433.92 SF7 Fallback (112.9 ms · 8s Guard)</option></select><span class="ctrl-why">ESP-NOW completes short hops in 1 to 5 ms, whereas LoRa SF7 needs 112.9 ms airtime plus an 8s cooldown between sends. Switching to LoRa above 25 nodes triggers ALOHA collisions and cooldown drops.</span></div>
+      <div class="ctrl" style="margin-bottom:.42rem;">
+        <label class="chk" style="margin-bottom:.1rem;"><input id="chk-lmk" type="checkbox"><span>Enforce Strict 5-Peer Stock LMK Cap</span></label>
+        <span class="ctrl-why">Limits each gateway to ESP-NOW's hardware 5-peer table instead of app-layer HMAC scaling. Enabling this denies every 6th or later node per gateway and marks it red.</span>
       </div>
-      <div class="ctrl">
-        <label class="ctrl-top" for="sl-lat"><span>Latency / Jitter (Fallacy #2)</span><span id="lbl-lat">8 ms</span></label>
-        <input id="sl-lat" type="range" min="0" max="150" step="2" value="8">
-        <span class="ctrl-why">Models asynchronous queuing &amp; RF spread (Lecture 3).</span>
+      <div class="ctrl" style="margin-bottom:.42rem;">
+        <label class="chk" style="margin-bottom:.1rem;"><input id="chk-burst" type="checkbox"><span>Bursty Lab RF (Gilbert-Elliott)</span></label>
+        <span class="ctrl-why">Switches from uniform random packet loss to clustered two-state interference bursts (25% bad, 75% good) at the same average loss. Expect early admission failure clusters near 10 to 15% loss.</span>
       </div>
-      <div class="ctrl">
-        <label class="ctrl-top" for="sel-link"><span>Transport Profile (Fallacies #3 &amp; #8)</span></label>
-        <select id="sel-link">
-          <option value="espnow">ESP-NOW LMK + UART (1.2 ms)</option>
-          <option value="lora">LoRa 433.92 MHz + UART (68 ms · 8s)</option>
-        </select>
-        <span class="ctrl-why">UK 433.92 MHz SF7 (8s guard) throttles fallback bursts vs ESP-NOW.</span>
-      </div>
-      <label class="chk" for="chk-atk">
-        <input id="chk-atk" type="checkbox" checked>
-        <span>Auto Background Attacks (Fallacy #4)</span>
-      </label>
-      <label class="chk" for="chk-p2p">
-        <input id="chk-p2p" type="checkbox" checked>
-        <span>Show Closest-Neighbor P2P Grid</span>
-      </label>
+      <label class="chk"><input id="chk-atk" type="checkbox" checked><span>Auto Background Spoof/Tamper/Replay</span></label>
+      <label class="chk"><input id="chk-p2p" type="checkbox" checked><span>Show Intra-Pod P2P Links</span></label>
       <div class="atk-grid">
-        <button type="button" class="warn" id="btn-three-strike">3-Strike Proof (N02)</button>
+        <button type="button" class="warn" id="btn-three-strike">3-Strike Ban (N02)</button>
         <button type="button" class="warn" id="btn-atk-replay">Replay (15×)</button>
-        <button type="button" class="warn" id="btn-atk-tamper">HMAC Tamper (15×)</button>
-        <button type="button" id="btn-reboot-25">Reboot 25% Nodes</button>
+        <button type="button" id="btn-ff-10m">Outage +10m</button>
+        <button type="button" class="warn" id="btn-ff-35m">Outage +35m (Wrap)</button>
+        <button type="button" class="warn" id="btn-atk-tamper">Tamper (15×)</button>
+        <button type="button" id="btn-reboot-25">Reboot 25%</button>
+        <button type="button" id="btn-spike-all" class="p2p">Spike All Pods 27.5°C</button>
+        <button type="button" id="btn-reconn-burst" class="warn">Reconnect Burst Test</button>
       </div>
-      <span class="ctrl-why">Fallacy #5 Topology Churn: Reboots increment boot ID, reset sequence windows cleanly, and re-admit.</span>
+      <div class="ctrl-why">These actions trigger 3-strike HMAC bans, 180-window ring wraps past 30 minutes offline, and reconnect bursts. Revoked nodes turn red, and 15 ms flush pacing avoids archived[4] queue drops.</div>
     </div>
-
-    <div class="card">
-      <div class="section-head"><h2>Live Packet &amp; Security Feed</h2></div>
-      <ul class="feed" id="event-feed" aria-live="polite"></ul>
-    </div>
+    <div class="card"><div class="section-head"><h2>Live Packet &amp; Resource Feed</h2></div><ul class="feed" id="event-feed"></ul></div>
   </aside>
 </main>
 
@@ -416,888 +288,518 @@
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
-  const canvas = $('#topo-canvas');
-  const ctx = canvas.getContext('2d');
-  const spark = $('#spark-canvas');
-  const sctx = spark.getContext('2d');
+  const canvas = $('#topo-canvas'), ctx = canvas.getContext('2d');
+  const spark = $('#spark-canvas'), sctx = spark.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const COLORS = {
-    join: '#38bdf8', telemetry: '#10b981', command: '#22d3ee',
-    drop: '#f59e0b', reboot: '#f59e0b', spoof: '#ef4444',
-    tamper: '#ef4444', replay: '#ef4444', strike: '#ef4444',
-    revoke: '#fb7185', approve: '#38bdf8',
-    p2p: '#c084fc', p2p_alert: '#e879f9', history_sync: '#e879f9', history_ack: '#38bdf8',
-    hub_down: '#ef4444', hub_up: '#10b981'
-  };
-
+  const ROLE_COLORS = { actuator_a: '#38bdf8', actuator_b: '#0ea5e9', env_coord: '#fbbf24', water_light: '#2dd4bf', temp_co2: '#a78bfa' };
+  const COLORS = { join: '#38bdf8', telemetry: '#10b981', command: '#22d3ee', scan: '#38bdf8', keygen: '#f59e0b', drop: '#f59e0b', reboot: '#f59e0b', spoof: '#ef4444', tamper: '#ef4444', replay: '#ef4444', strike: '#ef4444', revoke: '#fb7185', approve: '#38bdf8', p2p: '#c084fc', history_sync: '#e879f9', history_ack: '#38bdf8', hub_down: '#ef4444', hub_up: '#10b981' };
   const STORIES = {
-    1: ['Step 1 · Clean V2 Hybrid Baseline (200 Rooms · HMAC-SHA256)', 'Flagship N01 (257), N02 (258), N03 (259) admit via real HMAC challenge/proof/grant alongside 197 scaled rooms; each ESP32 links to its <=5 closest neighbors.'],
-    2: ['Step 2 · Real 3-Strike Bad Proof & HMAC Defense', 'Fires 3 distinct invalid proofs for N02 (258) through real admission.py -> permanently blocked in registry.json + T_VERIFIED_POLICY (0xA5), plus spoof/tamper/replay drops.'],
-    3: ['Step 3 · 8 Fallacies Chaos Storm (18% Loss + Attacks + 25% Reboot)', 'Sustains RF drops (#1), jitter (#2), finite UART (#3), HMAC attacks (#4), and boot-counter increment re-admission (#5).'],
-    4: ['Step 4 · LoRa 433.92 MHz Fallback Bottleneck (68 ms · 8s Guard)', 'Models lora_link.cpp (433.92 MHz SF7 + 8,000 ms TX guard), driving contention and latency far above ESP-NOW LMK (Fallacies #3 & #8).'],
-    5: ['Step 5 · Horizontal 4×Bridge Sharding (1,000 Rooms)', '32-byte secrets lift the old 255 Simple8 limit; sharding across G01..G04 scales UART bandwidth (46 KB/s aggregate) to 1,000 rooms with inter-wing P2P bridges.'],
-    6: ['Step 6 · Kill G01 → N03 (259) Failover, Closest P2P & History Buffer', 'Kills G01: ★ N03 (259) takes over as Backup Coordinator, rooms keep running P2P + buffering 10s history windows. Click "Restore G01 (+SQLite)" to watch StorageAck reconcile!']
+    1: ['Step 1 · 7-Device V2 Bench (H01 + G01 + N01..N05)', 'Runs H01 UNO Q (60B Bridge RPC), G01 C6, N01/N02 WROOM (800 ms PCA9685 CH0), N03 BMP280 (0x58), and N04/N05 Ra-02 LoRa expansion nodes with intra-pod P2P.'],
+    2: ['Step 2 · Local Hysteresis (N03 to N01/N02)', 'Raises N03 to 27.5°C and sends PeerLink EnvironmentReading frames directly to N01 and N02, opening both windows to 75°.'],
+    3: ['Step 3 · 3-Strike Ban, 0xA7 Scan & N04-N05 Peer', 'Runs a 3-strike bad HMAC ban on N02, issues a signed T_SCAN_REQ (0xA7), and exercises the N04-N05 directPeer link.'],
+    4: ['Step 4 · Single-GW UART Stress (200N at 4x)', 'Drives 40 pods through one 115,200-baud UART link so throughput saturates at 11,520 B/s and Out[8] starts dropping frames.'],
+    5: ['Step 5 · LoRa 433.92 Cooldown & ALOHA', 'Switches 100 nodes to SX1278 SF7 (112.9 ms airtime and 8s cooldown), overloading the channel with ALOHA collisions and cooldown drops.'],
+    6: ['Step 6 · Horizontal Sharding (1,000N on 50 GWs)', 'Distributes 200 pods across 50 G0x bridges (20 nodes/GW), fitting strictly inside ESP-IDF\'s 20-peer ESP-NOW table with PeerLink app-HMAC and keeping UART below 5% per gateway.'],
+    7: ['Step 7 · Failover (<10s N03) & 35m Ring Wrap', 'Drops G01 (3s suspect, 5s offline, <10s N03 backup coordinator), runs 35m outage past the 180-window (30m) ring, then restores 16-record SQLite batch ACK.']
   };
 
-  let simState = { config: {}, metrics: {}, shards: [], nodes: [], p2p_edges: [], wire_sample: {} };
-  let sinceSeq = 0;
-  let selectedId = null;
-  let hoverNode = null;
-  let nodePositions = new Map();
-  let nodePeers = new Map();
-  let shardPositions = new Map();
-  let wingBoxes = [];
-  let hubPos = { x: 0, y: 0 };
-  const pulses = [];
-  const edgeFlashes = new Map();
-  const shardFlashes = new Map();
-  const rateHistory = [];
-  const feedItems = [];
+  let simState = { config: {}, metrics: {}, resources: {}, shards: [], nodes: [], p2p_edges: [], sweep: [], wire_sample: {} };
+  let sinceSeq = 0, selectedId = null, hoverNode = null, hubPos = { x: 0, y: 0 };
+  let nodePos = new Map(), shardPos = new Map(), wingBoxes = [], pulses = [], edgeFlashes = new Map(), shardFlashes = new Map(), rateHist = [], feed = [];
 
-  const scaleMenu = $('#scale-menu');
-  const scaleBtn = $('#btn-scale-pop');
+  const sm = $('#scale-menu'), sb = $('#btn-scale-pop');
   if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
-    scaleBtn.addEventListener('click', ev => {
-      ev.stopPropagation();
-      scaleMenu.classList.toggle('open-fallback');
-    });
-    document.addEventListener('click', ev => {
-      if (!scaleMenu.contains(ev.target) && ev.target !== scaleBtn) scaleMenu.classList.remove('open-fallback');
-    });
+    sb.addEventListener('click', ev => { ev.stopPropagation(); sm.classList.toggle('open-fallback'); });
+    document.addEventListener('click', ev => { if (!sm.contains(ev.target) && ev.target !== sb) sm.classList.remove('open-fallback'); });
   }
-  function closeScaleMenu() {
-    if (Object.hasOwn(HTMLElement.prototype, 'popover') && scaleMenu.matches(':popover-open')) {
-      scaleMenu.hidePopover();
-    } else {
-      scaleMenu.classList.remove('open-fallback');
-    }
+  const closeMenu = () => Object.hasOwn(HTMLElement.prototype, 'popover') && sm.matches(':popover-open') ? sm.hidePopover() : sm.classList.remove('open-fallback');
+  const setStory = (t, b, s = null) => { $('#story-title').textContent = t; $('#story-body').textContent = b; document.querySelectorAll('[data-step]').forEach(x => x.classList.toggle('step-active', Number(x.dataset.step) === s)); };
+  const hex16 = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  async function postJson(u, body) {
+    const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.status);
+    return d;
   }
-
-  function setStory(title, body, stepNum = null) {
-    $('#story-title').textContent = title;
-    $('#story-body').textContent = body;
-    document.querySelectorAll('[data-step]').forEach(btn => {
-      btn.classList.toggle('step-active', Number(btn.dataset.step) === stepNum);
-    });
-  }
-
-  function randomHex16() {
-    if (window.crypto?.getRandomValues) {
-      const a = new Uint8Array(16);
-      window.crypto.getRandomValues(a);
-      return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
-    }
-    let out = '';
-    while (out.length < 32) out += Math.floor(Math.random() * 16).toString(16);
-    return out;
-  }
-
-  async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `${res.status}`);
-    return data;
-  }
-
   function pushFeed(kind, detail) {
     if (!detail) return;
-    const clean = String(detail).replace(/->/g, '→');
     const t = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const cls = ['spoof', 'tamper', 'replay', 'strike', 'revoke', 'hub_down'].includes(kind) ? 'bad'
-      : ['drop', 'reboot'].includes(kind) ? 'warn'
-      : ['p2p', 'p2p_alert', 'history_sync'].includes(kind) ? 'p2p'
-      : ['telemetry', 'command', 'approve', 'hub_up', 'history_ack'].includes(kind) ? 'ok' : '';
-    feedItems.unshift({ text: `[${t}] ${kind.toUpperCase()} · ${clean}`, cls });
-    if (feedItems.length > 45) feedItems.length = 45;
-    const ul = $('#event-feed');
-    ul.replaceChildren(...feedItems.map(item => {
-      const li = document.createElement('li');
-      if (item.cls) li.className = item.cls;
-      li.textContent = item.text;
-      return li;
-    }));
+    const cls = ['spoof','tamper','replay','strike','revoke','hub_down'].includes(kind) ? 'bad' : ['drop','reboot'].includes(kind) ? 'warn' : ['p2p','history_sync'].includes(kind) ? 'p2p' : ['telemetry','command','approve','hub_up','history_ack'].includes(kind) ? 'ok' : '';
+    feed.unshift({ text: `[${t}] ${kind.toUpperCase()} · ${String(detail).replace(/->/g, '→')}`, cls });
+    if (feed.length > 40) feed.length = 40;
+    $('#event-feed').replaceChildren(...feed.map(i => { const li = document.createElement('li'); if (i.cls) li.className = i.cls; li.textContent = i.text; return li; }));
   }
-
-  function resizeCanvas(c, wCss, hCss) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(100, Math.round(wCss * dpr));
-    const h = Math.max(80, Math.round(hCss * dpr));
-    if (c.width !== w || c.height !== h) {
-      c.width = w;
-      c.height = h;
-    }
+  function fitCanvas(c, wCss, hCss) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(100, Math.round(wCss * dpr)), h = Math.max(80, Math.round(hCss * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     return { w: wCss, h: hCss, dpr };
   }
 
-  function edgeKey(a, b) {
-    return a < b ? `${a}-${b}` : `${b}-${a}`;
-  }
-
   function computeLayout(w, h) {
-    nodePositions.clear();
-    nodePeers.clear();
-    shardPositions.clear();
-    wingBoxes = [];
-    const leftPad = 92;
-    const rightPad = 14;
-    const usableW = Math.max(240, w - leftPad - rightPad);
-    hubPos = { x: leftPad + usableW * 0.5, y: 34 };
-
-    const shards = simState.shards || [];
-    const nShards = Math.max(1, shards.length);
-    const shardY = 114;
-    const wingGap = nShards > 1 ? 12 : 0;
-    const wingW = (usableW - wingGap * (nShards - 1)) / nShards;
-
-    for (let s = 0; s < nShards; s++) {
-      const wx = leftPad + s * (wingW + wingGap);
-      shardPositions.set(s, { x: wx + wingW * 0.5, y: shardY });
-      wingBoxes.push({ s, x: wx, y: 162, w: wingW, h: Math.max(90, h - 176) });
-    }
-
-    const counts = new Array(nShards).fill(0);
-    for (const row of simState.nodes || []) {
-      const s = Math.min(nShards - 1, Math.max(0, row[1]));
-      counts[s]++;
-    }
-
-    for (const row of simState.nodes || []) {
-      const nid = row[0];
-      const s = Math.min(nShards - 1, Math.max(0, row[1]));
-      const wb = wingBoxes[s];
-      const px = row.length >= 11 ? row[9] : 0.5;
-      const py = row.length >= 11 ? row[10] : 0.5;
-      const padX = 14;
-      const padTop = 36;
-      const padBot = 14;
-      const baseR = counts[s] > 200 ? 2.8 : counts[s] > 100 ? 4.0 : 5.2;
-      const r = nid <= 259 ? Math.max(baseR, 5.2) : baseR;
-      nodePositions.set(nid, {
-        x: wb.x + padX + px * Math.max(20, wb.w - padX * 2),
-        y: wb.y + padTop + py * Math.max(20, wb.h - padTop - padBot),
-        r,
-        row,
-      });
-      nodePeers.set(nid, []);
-    }
-    for (const [u, v] of simState.p2p_edges || []) {
-      if (nodePeers.has(u) && nodePeers.has(v)) {
-        nodePeers.get(u).push(v);
-        nodePeers.get(v).push(u);
+    nodePos.clear(); shardPos.clear(); wingBoxes = [];
+    const leftPad = 84, usableW = Math.max(240, w - leftPad - 12);
+    hubPos = { x: leftPad + usableW * 0.5, y: 30 };
+    const nSh = Math.max(1, (simState.shards || []).length);
+    const cols = nSh <= 5 ? nSh : nSh <= 20 ? Math.min(10, Math.ceil(nSh / 2)) : 10, rows = Math.ceil(nSh / cols), gap = nSh > 20 ? 4 : nSh > 1 ? 8 : 0;
+    const wW = (usableW - gap * (cols - 1)) / cols, bodyTop = 148, rowGap = nSh > 20 ? 5 : 10, wH = Math.max(42, (h - bodyTop - 10 - (rows - 1) * rowGap) / rows);
+    const gwCols = nSh > 20 ? Math.ceil(nSh / 2) : cols, gwCell = usableW / gwCols;
+    for (let s = 0; s < nSh; s++) {
+      const r = Math.floor(s / cols), c = s % cols, wx = leftPad + c * (wW + gap), wy = bodyTop + r * (wH + rowGap);
+      if (nSh > 20) {
+        const gr = Math.floor(s / gwCols), gc = s % gwCols;
+        shardPos.set(s, { x: leftPad + (gc + 0.5) * gwCell, y: 88 + gr * 24 });
+      } else {
+        shardPos.set(s, { x: wx + wW * 0.5, y: rows > 1 ? 92 + r * 24 : 104 });
       }
+      wingBoxes.push({ s, x: wx, y: wy, w: wW, h: wH });
+    }
+    const cnt = new Array(nSh).fill(0);
+    for (const r of simState.nodes || []) cnt[Math.min(nSh - 1, Math.max(0, r[1]))]++;
+    for (const row of simState.nodes || []) {
+      const nid = row[0], s = Math.min(nSh - 1, Math.max(0, row[1])), wb = wingBoxes[s] || wingBoxes[0];
+      const padX = nSh > 20 ? 4 : nSh > 8 ? 8 : 22, padT = nSh > 20 ? 6 : nSh > 8 ? 18 : 28, padB = nSh > 20 ? 5 : nSh > 8 ? 10 : 22;
+      const baseR = nSh > 20 ? 2.4 : cnt[s] > 180 ? 2.8 : cnt[s] > 60 ? 3.8 : nSh > 8 ? 4.2 : 7.5;
+      nodePos.set(nid, { x: wb.x + padX + (row[9] ?? 0.5) * Math.max(16, wb.w - padX * 2), y: wb.y + padT + (row[10] ?? 0.5) * Math.max(16, wb.h - padT - padB), r: nid <= 261 ? Math.max(baseR, nSh > 20 ? 4.5 : 6.2) : baseR, row });
     }
   }
 
   function addPulse(pkt) {
-    if (reducedMotion || pulses.length > 260) return;
-    if ((pkt.kind === 'p2p' || pkt.kind === 'p2p_alert') && pkt.dst_node_id != null) {
-      const a = nodePositions.get(pkt.node_id);
-      const b = nodePositions.get(pkt.dst_node_id);
+    if (reducedMotion || pulses.length > 220) return;
+    if (pkt.kind === 'p2p' && pkt.dst_node_id != null) {
+      const a = nodePos.get(pkt.node_id), b = nodePos.get(pkt.dst_node_id);
       if (!a || !b) return;
-      const delay = Math.min(650, (pkt.hop || 0) * 40);
-      const born = performance.now() + delay;
-      edgeFlashes.set(edgeKey(pkt.node_id, pkt.dst_node_id), born);
-      pulses.push({
-        direct: true,
-        ax: a.x, ay: a.y, bx: b.x, by: b.y,
-        color: COLORS[pkt.kind] || '#c084fc',
-        born,
-        dur: pkt.kind === 'p2p_alert' ? 460 : 540,
-      });
+      edgeFlashes.set(a.row[0] < b.row[0] ? `${a.row[0]}-${b.row[0]}` : `${b.row[0]}-${a.row[0]}`, performance.now());
+      pulses.push({ direct: true, ax: a.x, ay: a.y, bx: b.x, by: b.y, color: COLORS.p2p, born: performance.now(), dur: 520 });
       return;
     }
-    const pos = nodePositions.get(pkt.node_id);
-    const sh = shardPositions.get(pkt.shard_idx) || shardPositions.get(0);
-    if (!sh) return;
-    if (['spoof', 'tamper', 'replay', 'strike'].includes(pkt.kind)) {
-      shardFlashes.set(pkt.shard_idx, performance.now());
-    }
-    const color = COLORS[pkt.kind] || '#38bdf8';
-    const start = pos ? { x: pos.x, y: pos.y } : { x: Math.max(96, sh.x - 45), y: sh.y + 44 };
-    const isDown = pkt.kind === 'command' || pkt.kind === 'revoke' || pkt.kind === 'history_ack';
-    pulses.push({
-      direct: false,
-      ax: isDown ? hubPos.x : start.x, ay: isDown ? hubPos.y : start.y,
-      bx: sh.x, by: sh.y,
-      cx: isDown ? start.x : hubPos.x, cy: isDown ? start.y : hubPos.y,
-      color,
-      born: performance.now(),
-      dur: pkt.kind === 'drop' ? 420 : 620,
-      midStop: ['spoof', 'tamper', 'replay', 'strike', 'drop'].includes(pkt.kind),
-    });
+    const np = nodePos.get(pkt.node_id), sp = shardPos.get(pkt.shard_idx) || shardPos.get(0);
+    if (!sp) return;
+    if (['spoof','tamper','replay','strike'].includes(pkt.kind)) shardFlashes.set(pkt.shard_idx, performance.now());
+    const start = np ? { x: np.x, y: np.y } : { x: sp.x, y: sp.y + 34 }, down = ['command','revoke','history_ack','scan'].includes(pkt.kind);
+    pulses.push({ direct: false, ax: down ? hubPos.x : start.x, ay: down ? hubPos.y : start.y, bx: sp.x, by: sp.y, cx: down ? start.x : hubPos.x, cy: down ? start.y : hubPos.y, color: COLORS[pkt.kind] || '#38bdf8', born: performance.now(), dur: 540, midStop: ['spoof','tamper','replay','strike','drop'].includes(pkt.kind) });
   }
 
-  function drawArrow(px, py, qx, qy, color) {
-    const dx = qx - px, dy = qy - py;
-    const len = Math.hypot(dx, dy);
-    if (len < 2) return;
-    const ux = dx / len, uy = dy / len;
-    const tipX = qx - ux * 6, tipY = qy - uy * 6;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.lineTo(tipX, tipY);
-    ctx.stroke();
+  function drawArrow(x1, y1, x2, y2, color, width = 1.6) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    if (len < 12) return;
+    const ux = dx / len, uy = dy / len, ex = x2 - ux * 10, ey = y2 - uy * 10;
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(x1 + ux * 10, y1 + uy * 10); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX - ux * 7 + uy * 4, tipY - uy * 7 - ux * 4);
-    ctx.lineTo(tipX - ux * 7 - uy * 4, tipY - uy * 7 + ux * 4);
-    ctx.closePath();
-    ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * 6 + uy * 3.5, ey - uy * 6 - ux * 3.5); ctx.lineTo(ex - ux * 6 - uy * 3.5, ey - uy * 6 + ux * 3.5); ctx.closePath(); ctx.fill();
   }
 
   function drawTopology(nowMs) {
     const rect = canvas.getBoundingClientRect();
-    const { w, h, dpr } = resizeCanvas(canvas, rect.width, rect.height);
+    const { w, h, dpr } = fitCanvas(canvas, rect.width, rect.height);
     computeLayout(w, h);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const fg = isDark ? '#f1f5f9' : '#0f172a';
-    const sub = isDark ? '#9fb3cb' : '#334155';
-    const frameCol = isDark ? '#1e2c40' : '#cbd5e1';
-    const m = simState.metrics || {};
-    const g01Online = m.g01_online !== false;
-    const h01Online = m.h01_online !== false;
-    const coordId = Number(m.coordinator_id || 1);
-    const coordTerm = Number(m.coordinator_term || 1);
-    const util = Math.max(Number(m.uart_util_pct || 0), Number(m.uart_queue_pct || 0));
-    const linkCol = (!g01Online || !h01Online) ? '#ef4444' : util > 85 ? '#ef4444' : util > 55 ? '#f59e0b' : '#10b981';
+    const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const fg = isDark ? '#f1f5f9' : '#0f172a', sub = isDark ? '#9fb3cb' : '#334155', frameCol = isDark ? '#1e2c40' : '#cbd5e1';
+    const m = simState.metrics || {}, r = simState.resources || {}, gOn = m.g01_online !== false, hOn = m.h01_online !== false;
+    const isLoRa = simState.config?.link_mode === 'lora', uartCol = (!gOn || !hOn) ? '#ef4444' : r.uart_util_pct > 90 ? '#ef4444' : r.uart_util_pct > 60 ? '#f59e0b' : '#10b981';
 
-    ctx.fillStyle = sub;
-    ctx.font = '700 10px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('TIER 1 · H01', 8, 38);
-    ctx.fillText('TIER 2 · GWs', 8, 118);
-    ctx.fillText('TIER 3 · ESP32', 8, 182);
-    ctx.fillText('P2P MESH', 8, 195);
-
-    ctx.strokeStyle = frameCol;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 4]);
-    for (const divY of [74, 152]) {
-      ctx.beginPath();
-      ctx.moveTo(8, divY);
-      ctx.lineTo(w - 10, divY);
-      ctx.stroke();
-    }
+    ctx.fillStyle = sub; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('TIER 1 · H01', 8, 34); ctx.fillText('TIER 2 · G0x', 8, 106); ctx.fillText('TIER 3 · PODS', 8, 168);
+    ctx.strokeStyle = frameCol; ctx.setLineDash([3, 4]);
+    for (const y of [64, 136]) { ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(w - 10, y); ctx.stroke(); }
     ctx.setLineDash([]);
 
     for (const wb of wingBoxes) {
-      ctx.fillStyle = isDark ? 'rgba(20, 31, 47, 0.52)' : 'rgba(226, 232, 240, 0.45)';
-      ctx.strokeStyle = frameCol;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.roundRect(wb.x, wb.y, wb.w, wb.h, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = sub;
-      ctx.font = '600 10px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`Wing G0${wb.s + 1} · Closest-Peer Mesh`, wb.x + 10, wb.y + 14);
+      ctx.fillStyle = isDark ? 'rgba(20,31,47,.52)' : 'rgba(226,232,240,.45)';
+      ctx.strokeStyle = frameCol; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.roundRect(wb.x, wb.y, wb.w, wb.h, 7); ctx.fill(); ctx.stroke();
     }
 
-    ctx.textAlign = 'center';
+    const denseG = (simState.shards || []).length > 6;
+    const shOnlineMap = new Map((simState.shards || []).map(s => [s.shard_idx, s.online !== false]));
+
+    // Tier 1 <-> Tier 2 UART 115200 Links (per-shard online color)
     for (const sh of simState.shards || []) {
-      const sp = shardPositions.get(sh.shard_idx);
-      if (!sp) continue;
-      ctx.strokeStyle = linkCol;
-      ctx.globalAlpha = g01Online && h01Online ? 0.72 : 0.55;
-      ctx.lineWidth = 2.4;
-      if (!g01Online || !h01Online) ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(hubPos.x, hubPos.y + 17);
-      ctx.lineTo(sp.x, sp.y - 17);
-      ctx.stroke();
+      const sp = shardPos.get(sh.shard_idx); if (!sp) continue;
+      const shOn = sh.online !== false && hOn;
+      const shUCol = !shOn ? '#ef4444' : r.uart_util_pct > 90 ? '#ef4444' : r.uart_util_pct > 60 ? '#f59e0b' : '#10b981';
+      ctx.strokeStyle = shUCol; ctx.lineWidth = (simState.shards.length > 6) ? 1.4 : 2.5;
+      if (!shOn) ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(hubPos.x, hubPos.y + 16); ctx.lineTo(sp.x, sp.y - 13); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
+    }
+    if ((simState.shards || []).length <= 4) {
+      const nShL = (simState.shards || []).length;
+      const uTxt = `UART D0/D1 · ${r.uart_bps || 0} B/s (${r.uart_util_pct || 0}%)`;
+      ctx.font = '700 10px ui-monospace,Consolas,monospace';
+      if (nShL > 1) {
+        const uw = ctx.measureText(uTxt).width + 12;
+        ctx.fillStyle = isDark ? 'rgba(17,26,39,.94)' : 'rgba(255,255,255,.94)';
+        ctx.strokeStyle = uartCol; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(hubPos.x - uw / 2, 52, uw, 15, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = uartCol; ctx.textAlign = 'center';
+        ctx.fillText(uTxt, hubPos.x, 63);
+      } else {
+        ctx.fillStyle = uartCol; ctx.textAlign = 'left';
+        ctx.fillText(uTxt, hubPos.x + 12, 76);
+      }
     }
 
-    // Tier 1 H01 UNO Q
-    ctx.fillStyle = h01Online ? (isDark ? '#172538' : '#e0f2fe') : (isDark ? '#32151c' : '#fee2e2');
-    ctx.strokeStyle = h01Online ? '#38bdf8' : '#ef4444';
-    ctx.lineWidth = 1.8;
-    if (!h01Online) ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.roundRect(hubPos.x - 160, hubPos.y - 17, 320, 34, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = h01Online ? fg : '#f87171';
-    ctx.font = '700 12px system-ui, sans-serif';
-    ctx.fillText(h01Online ? 'H01 UNO Q (Admission + SQLite History)' : '✕ H01 HOST OFFLINE (NO NEW JOINS)', hubPos.x, hubPos.y + 4);
-
-    // Tier 2 G01..G04 Gatekeeper Bridges
-    for (const sh of simState.shards || []) {
-      const sp = shardPositions.get(sh.shard_idx);
-      if (!sp) continue;
-      const flashing = nowMs - (shardFlashes.get(sh.shard_idx) || 0) < 420;
-      ctx.fillStyle = g01Online ? (isDark ? '#172538' : '#eff6ff') : (isDark ? '#32151c' : '#fee2e2');
-      ctx.strokeStyle = !g01Online || flashing ? '#ef4444' : '#0ea5e9';
-      ctx.lineWidth = flashing ? 2.6 : 1.5;
-      if (!g01Online) ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.roundRect(sp.x - 68, sp.y - 17, 136, 34, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = g01Online ? fg : '#f87171';
-      ctx.font = '700 11px system-ui, sans-serif';
-      ctx.fillText(g01Online ? `${sh.id} · ${sh.online}/${sh.total} HMAC` : `✕ ${sh.id} OFFLINE`, sp.x, sp.y + 4);
+    // Tier 2 <-> Tier 3 Radio Uplink Lines (per-shard online state)
+    const nodes = simState.nodes || [];
+    if (nodes.length <= 30) {
+      for (const row of nodes) {
+        const nid = row[0], s = row[1], st = row[2], np = nodePos.get(nid), sp = shardPos.get(s), shOn = shOnlineMap.get(s) !== false;
+        if (!np || !sp) continue;
+        ctx.strokeStyle = (!shOn || st === 2) ? '#ef4444' : isLoRa ? '#f59e0b' : 'rgba(56,189,248,0.58)';
+        ctx.lineWidth = 1.5;
+        if (!shOn || isLoRa || st === 2) ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(sp.x, sp.y + 14); ctx.lineTo(np.x, np.y - np.r); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else {
+      for (const row of nodes) {
+        if (row[8] !== 'env_coord') continue;
+        const sp = shardPos.get(row[1]), ep = nodePos.get(row[0]), shOn = shOnlineMap.get(row[1]) !== false;
+        if (!sp || !ep) continue;
+        ctx.strokeStyle = !shOn ? 'rgba(239,68,68,.42)' : isLoRa ? 'rgba(245,158,11,.35)' : 'rgba(56,189,248,.24)';
+        ctx.lineWidth = !shOn ? 1.3 : 1.0;
+        ctx.beginPath(); ctx.moveTo(sp.x, sp.y + 12); ctx.lineTo(ep.x, ep.y); ctx.stroke();
+      }
     }
 
-    // Closest-neighbor P2P mesh edges
-    if (simState.config?.show_p2p_mesh !== false && Array.isArray(simState.p2p_edges)) {
-      ctx.strokeStyle = isDark ? '#a855f7' : '#7e22ce';
-      ctx.globalAlpha = g01Online ? 0.22 : 0.45;
-      ctx.lineWidth = 1.05;
-      ctx.beginPath();
-      for (const [u, v] of simState.p2p_edges) {
-        const pu = nodePositions.get(u);
-        const pv = nodePositions.get(v);
-        if (pu && pv) {
-          ctx.moveTo(pu.x, pu.y);
-          ctx.lineTo(pv.x, pv.y);
+    // Intra-Pod P2P Links ONLY (N03 -> N01/N02, N04 <-> N05)
+    if (simState.config?.show_p2p_mesh !== false) {
+      const byId = new Map(nodes.map(n => [n[0], n]));
+      for (const [u, v] of simState.p2p_edges || []) {
+        const pu = nodePos.get(u), pv = nodePos.get(v), nu = byId.get(u), nv = byId.get(v);
+        if (!pu || !pv || !nu || !nv) continue;
+        const p2pCol = isDark ? 'rgba(192,132,252,.78)' : 'rgba(126,34,206,.65)';
+        if (nu[8] === 'env_coord') drawArrow(pu.x, pu.y, pv.x, pv.y, p2pCol, nodes.length <= 25 ? 2.1 : 1.1);
+        else if (nv[8] === 'env_coord') drawArrow(pv.x, pv.y, pu.x, pu.y, p2pCol, nodes.length <= 25 ? 2.1 : 1.1);
+        else {
+          ctx.strokeStyle = p2pCol; ctx.lineWidth = nodes.length <= 25 ? 2.1 : 1.1;
+          ctx.beginPath(); ctx.moveTo(pu.x, pu.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+          if (nodes.length <= 25) {
+            drawArrow(pu.x, pu.y, pv.x, pv.y, p2pCol, 1.8);
+            drawArrow(pv.x, pv.y, pu.x, pu.y, p2pCol, 1.8);
+          }
         }
       }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-
       for (const [ek, born] of edgeFlashes) {
         const age = nowMs - born;
         if (age < 0) continue;
         if (age > 750) { edgeFlashes.delete(ek); continue; }
-        const [us, vs] = ek.split('-');
-        const pu = nodePositions.get(Number(us));
-        const pv = nodePositions.get(Number(vs));
-        if (!pu || !pv) continue;
-        ctx.strokeStyle = '#e879f9';
-        ctx.globalAlpha = 0.85 * (1 - age / 750);
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(pu.x, pu.y);
-        ctx.lineTo(pv.x, pv.y);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
+        const [a, b] = ek.split('-').map(Number), pa = nodePos.get(a), pb = nodePos.get(b);
+        if (!pa || !pb) continue;
+        ctx.strokeStyle = '#e879f9'; ctx.globalAlpha = 0.95 * (1 - age / 750); ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); ctx.globalAlpha = 1;
       }
     }
 
-    // Closest-neighbor spotlight arrow + badge
-    const focusId = hoverNode ?? selectedId;
-    const focusNp = focusId != null ? nodePositions.get(focusId) : null;
-    if (focusNp) {
-      for (const pid of nodePeers.get(focusId) || []) {
-        const pp = nodePositions.get(pid);
-        if (!pp) continue;
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(focusNp.x, focusNp.y);
-        ctx.lineTo(pp.x, pp.y);
-        ctx.stroke();
+    // H01 & G0x boxes
+    ctx.textAlign = 'center';
+    ctx.fillStyle = hOn ? (isDark ? '#172538' : '#e0f2fe') : (isDark ? '#32151c' : '#fee2e2');
+    ctx.strokeStyle = hOn ? '#38bdf8' : '#ef4444'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(hubPos.x - 195, hubPos.y - 16, 390, 32, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = hOn ? fg : '#f87171'; ctx.font = '700 11.5px system-ui,sans-serif';
+    ctx.fillText(hOn ? `H01 · Arduino UNO Q (RSS ${r.h01_rss_mb || 0} MB · SQLite ${r.h01_sqlite_kb || 0} KB)` : '✕ H01 UNO Q OFFLINE (NO NEW JOINS)', hubPos.x, hubPos.y + 4);
+
+    const nShDraw = (simState.shards || []).length, gwColsDraw = nShDraw > 20 ? Math.ceil(nShDraw / 2) : 1;
+    for (const sh of simState.shards || []) {
+      const sp = shardPos.get(sh.shard_idx); if (!sp) continue;
+      const bw = nShDraw > 20 ? Math.max(20, Math.floor((w - 96) / gwColsDraw) - 2) : denseG ? 56 : 165, bh = nShDraw > 20 ? 16 : denseG ? 20 : 28, shOn = sh.online !== false, fl = nowMs - (shardFlashes.get(sh.shard_idx) || 0) < 420;
+      sp.bw = bw; sp.bh = bh; sp.sh = sh;
+      ctx.fillStyle = shOn ? (isDark ? '#172538' : '#eff6ff') : (isDark ? '#32151c' : '#fee2e2');
+      ctx.strokeStyle = (!shOn || fl) ? '#ef4444' : sh.uart_drops > 0 ? '#f59e0b' : '#0ea5e9';
+      ctx.lineWidth = fl ? 2.4 : 1.4;
+      ctx.beginPath(); ctx.roundRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh, nShDraw > 20 ? 4 : 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = shOn ? fg : '#f87171'; ctx.font = nShDraw > 20 ? '700 8px system-ui' : denseG ? '700 9px system-ui' : '700 10.5px system-ui';
+      const cntTxt = sh.online_nodes ?? sh.online ?? 0;
+      ctx.fillText(nShDraw > 20 ? (shOn ? `G${sh.shard_idx + 1}` : '✕') : denseG ? `${sh.id} ${shOn ? `${cntTxt}/${sh.total}` : 'OFF'}` : (shOn ? `${sh.id} · XIAO C6 · ${cntTxt}/${sh.total} (${sh.out_q}/8Q)` : `✕ ${sh.id} OFFLINE`), sp.x, sp.y + (nShDraw > 20 ? 3 : 3.5));
+    }
+
+    // Nodes + per-pod Backup Coordinator halos whenever their assigned gateway is offline
+    for (const [nid, np] of nodePos) {
+      const st = np.row[2], role = np.row[8], s = np.row[1], shOn = shOnlineMap.get(s) !== false, isC = role === 'env_coord' && !shOn && st !== 2;
+      if (isC) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = nodes.length > 40 ? 1.8 : 2.6; ctx.beginPath(); ctx.arc(np.x, np.y, np.r + (nodes.length > 40 ? 3 : 4.5), 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = st === 2 ? '#ef4444' : isC ? '#fbbf24' : st === 1 ? (ROLE_COLORS[role] || '#10b981') : sub;
+      ctx.beginPath(); ctx.arc(np.x, np.y, np.r, 0, Math.PI * 2); ctx.fill();
+      if (nid === selectedId || nid === hoverNode) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(np.x, np.y, np.r + 3.5, 0, Math.PI * 2); ctx.stroke(); }
+      if (nodes.length <= 10) {
+        const tag = { 257: 'N01 Room A (WROOM)', 258: 'N02 Room B (WROOM)', 259: 'N03 Env/Coord (C6)', 260: 'N04 Water/Lx (C6)', 261: 'N05 Temp/CO₂ (C6)' }[nid] || np.row[7];
+        ctx.fillStyle = fg; ctx.font = nid <= 261 ? '700 10.2px system-ui,sans-serif' : '600 9.5px system-ui,sans-serif';
+        ctx.fillText(tag, np.x, np.y + np.r + 12);
       }
-      const closestId = focusNp.row[11];
-      const closestDist = focusNp.row[12];
-      const cp = closestId != null ? nodePositions.get(closestId) : null;
-      if (cp) {
-        drawArrow(focusNp.x, focusNp.y, cp.x, cp.y, '#e879f9');
-        ctx.strokeStyle = '#e879f9';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cp.x, cp.y, cp.r + 4.0, 0, Math.PI * 2);
-        ctx.stroke();
-        const tag = `Rm ${focusId} ↔ ${closestId} (${closestDist}m)`;
-        ctx.font = '700 10px system-ui, sans-serif';
-        const tw = ctx.measureText(tag).width + 12;
-        const wbFocus = wingBoxes[focusNp.row[1]] || wingBoxes[0];
-        const minX = (wbFocus && focusNp.row[1] === cp.row[1]) ? wbFocus.x + 6 : 94;
-        const maxX = (wbFocus && focusNp.row[1] === cp.row[1]) ? wbFocus.x + wbFocus.w - 6 : w - 14;
-        const rawX = (focusNp.x + cp.x) * 0.5;
-        const lx = Math.max(minX + tw * 0.5, Math.min(maxX - tw * 0.5, rawX));
-        const aboveY = Math.min(focusNp.y, cp.y) - 16;
-        const minClearY = wbFocus ? wbFocus.y + 30 : 192;
-        const ly = aboveY >= minClearY ? aboveY : Math.max(focusNp.y, cp.y) + 18;
-        ctx.fillStyle = isDark ? 'rgba(9, 15, 24, 0.94)' : 'rgba(255, 255, 255, 0.96)';
-        ctx.strokeStyle = '#e879f9';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect(lx - tw * 0.5, ly - 9, tw, 18, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isDark ? '#f5d0fe' : '#701a75';
-        ctx.fillText(tag, lx, ly + 3);
+      if (isC && nodes.length <= 15) {
+        const b = `★ ${np.row[14] === 0 ? 'N03' : `P${np.row[14]}`} BACKUP COORD`; ctx.font = '700 9.5px system-ui'; const bw = ctx.measureText(b).width + 10;
+        ctx.fillStyle = isDark ? 'rgba(17,26,39,.95)' : 'rgba(254,243,199,.96)'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(np.x - bw / 2, np.y - np.r - 21, bw, 15, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = isDark ? '#fde68a' : '#92400e'; ctx.fillText(b, np.x, np.y - np.r - 10);
       }
     }
 
-    // Tier 3 ESP32 room nodes
-    for (const [nid, np] of nodePositions) {
-      const st = np.row[2];
-      const alertOn = np.row[8] === 1;
-      const isCoordN03 = nid === 259 && coordId === 259 && st !== 2;
-      if (isCoordN03) {
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.arc(np.x, np.y, np.r + 5.2, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (alertOn && st !== 2) {
-        ctx.strokeStyle = '#e879f9';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(np.x, np.y, np.r + 2.4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = st === 2 ? '#ef4444' : isCoordN03 ? '#fbbf24' : st === 1 ? '#10b981' : sub;
-      ctx.beginPath();
-      ctx.arc(np.x, np.y, np.r, 0, Math.PI * 2);
-      ctx.fill();
-      if (st === 2 && np.r >= 3.2) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
-        const d = np.r * 0.55;
-        ctx.beginPath();
-        ctx.moveTo(np.x - d, np.y - d);
-        ctx.lineTo(np.x + d, np.y + d);
-        ctx.moveTo(np.x + d, np.y - d);
-        ctx.lineTo(np.x - d, np.y + d);
-        ctx.stroke();
-      }
-      if (nid === selectedId || nid === hoverNode) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(np.x, np.y, np.r + 4.2, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (isCoordN03) {
-        const badge = `★ COORD N03 (T${coordTerm})`;
-        ctx.font = '700 10px system-ui, sans-serif';
-        const bw = ctx.measureText(badge).width + 10;
-        const bx = Math.max(100 + bw * 0.5, np.x);
-        const by = np.y + 18;
-        ctx.fillStyle = isDark ? 'rgba(17, 26, 39, 0.95)' : 'rgba(254, 243, 199, 0.96)';
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect(bx - bw * 0.5, by - 9, bw, 17, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isDark ? '#fde68a' : '#92400e';
-        ctx.fillText(badge, bx, by + 3);
-      }
-    }
-
-    // Comet-tail packet pulses
     for (let i = pulses.length - 1; i >= 0; i--) {
-      const p = pulses[i];
-      if (nowMs < p.born) continue;
-      const u = (nowMs - p.born) / p.dur;
+      const p = pulses[i], u = (nowMs - p.born) / p.dur;
       if (u >= 1) { pulses.splice(i, 1); continue; }
-      const pointAt = tVal => {
-        if (p.direct) return [p.ax + (p.bx - p.ax) * tVal, p.ay + (p.by - p.ay) * tVal];
-        if (p.midStop || tVal < 0.5) {
-          const k = p.midStop ? tVal : tVal * 2;
-          return [p.ax + (p.bx - p.ax) * k, p.ay + (p.by - p.ay) * k];
-        }
-        const k = (tVal - 0.5) * 2;
-        return [p.bx + (p.cx - p.bx) * k, p.by + (p.cy - p.by) * k];
-      };
-      const [px, py] = pointAt(u);
-      const [tx, ty] = pointAt(Math.max(0, u - 0.14));
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.direct ? 2.6 : 2.0;
-      ctx.globalAlpha = 0.45;
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(px, py);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(px, py, p.direct ? 4.2 : 3.4, 0, Math.PI * 2);
-      ctx.fill();
+      const pt = p.direct ? [p.ax + (p.bx - p.ax) * u, p.ay + (p.by - p.ay) * u]
+        : (p.midStop || u < 0.5) ? [p.ax + (p.bx - p.ax) * (p.midStop ? u : u * 2), p.ay + (p.by - p.ay) * (p.midStop ? u : u * 2)]
+        : [p.bx + (p.cx - p.bx) * (u - 0.5) * 2, p.by + (p.cy - p.by) * (u - 0.5) * 2];
+      ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(pt[0], pt[1], p.direct ? 4 : 3.2, 0, Math.PI * 2); ctx.fill();
     }
     requestAnimationFrame(drawTopology);
   }
 
-  function drawSparkline() {
-    const rect = spark.getBoundingClientRect();
-    const { w, h, dpr } = resizeCanvas(spark, rect.width, rect.height);
-    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sctx.clearRect(0, 0, w, h);
-    if (rateHistory.length < 2) return;
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const padL = 48, padR = 52, padT = 10, padB = 10;
-    const plotW = Math.max(40, w - padL - padR);
-    const plotH = Math.max(24, h - padT - padB);
-    const maxFps = Math.ceil(Math.max(10, ...rateHistory.map(r => r.fps)));
-    const maxLat = Math.ceil(Math.max(20, ...rateHistory.map(r => r.lat)));
-
-    sctx.strokeStyle = isDark ? '#1e2c40' : '#cbd5e1';
-    sctx.lineWidth = 1;
-    sctx.setLineDash([3, 3]);
-    for (const frac of [0, 0.5, 1]) {
-      const y = padT + plotH * frac;
-      sctx.beginPath();
-      sctx.moveTo(padL, y);
-      sctx.lineTo(w - padR, y);
-      sctx.stroke();
-    }
-    sctx.setLineDash([]);
-
-    sctx.font = '600 10px ui-monospace, Consolas, monospace';
-    sctx.fillStyle = isDark ? '#34d399' : '#047857';
-    sctx.textAlign = 'right';
-    sctx.fillText(`${maxFps} fps`, padL - 6, padT + 7);
-    sctx.fillText('0 fps', padL - 6, padT + plotH);
-
-    sctx.fillStyle = isDark ? '#fbbf24' : '#b45309';
-    sctx.textAlign = 'left';
-    sctx.fillText(`${maxLat} ms`, w - padR + 6, padT + 7);
-    sctx.fillText('0 ms', w - padR + 6, padT + plotH);
-
-    const drawLine = (vals, maxV, color) => {
-      sctx.strokeStyle = color;
-      sctx.lineWidth = 2;
-      sctx.beginPath();
-      vals.forEach((v, idx) => {
-        const x = padL + (idx / Math.max(1, vals.length - 1)) * plotW;
-        const y = padT + plotH - (v / maxV) * plotH;
-        if (idx === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
-      });
-      sctx.stroke();
-    };
-    drawLine(rateHistory.map(r => r.fps), maxFps, '#10b981');
-    drawLine(rateHistory.map(r => r.lat), maxLat, '#f59e0b');
+  function drawSpark() {
+    const { w, h, dpr } = fitCanvas(spark, spark.getBoundingClientRect().width, spark.getBoundingClientRect().height);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, w, h);
+    if (rateHist.length < 2) return;
+    const pL = 44, pR = 48, pW = Math.max(40, w - pL - pR), pH = h - 18, mF = Math.max(10, ...rateHist.map(r => r.fps)), mL = Math.max(20, ...rateHist.map(r => r.lat));
+    const line = (vs, mx, c) => { sctx.strokeStyle = c; sctx.lineWidth = 2; sctx.beginPath(); vs.forEach((v, i) => { const x = pL + (i / (vs.length - 1)) * pW, y = 9 + pH - (v / mx) * pH; i ? sctx.lineTo(x, y) : sctx.moveTo(x, y); }); sctx.stroke(); };
+    line(rateHist.map(r => r.fps), mF, '#10b981'); line(rateHist.map(r => r.lat), mL, '#f59e0b');
   }
 
-  function formatPrimaryReading(nid, primaryVal, secVal) {
-    if (nid === 259) return `${(primaryVal / 100).toFixed(2)}°C · ${(secVal / 100).toFixed(1)}% RH`;
-    if (nid === 257 || nid === 258) return `Light ${primaryVal >= 5000 ? 'ON' : 'OFF'} · Window ${secVal}°`;
-    return `${(primaryVal / 100).toFixed(1)}°C · Light ${secVal}%`;
-  }
+  const fmtRead = (role, p, s, t) => role === 'env_coord' ? `${(p/100).toFixed(2)}°C · ${s === 0 ? 'BMP280 (no RH)' : `${(s/100).toFixed(1)}% RH`} · Soil ${t}`
+    : role === 'water_light' ? `Water ${(p/100).toFixed(1)}% · ${s} lx`
+    : role === 'temp_co2' ? `${(p/100).toFixed(2)}°C · ${s} ppm CO₂`
+    : `Light ${p >= 5000 ? 'ON' : 'OFF'} · Window ${s}°`;
 
   function updateInspector() {
-    const np = selectedId != null ? nodePositions.get(selectedId) : null;
-    const btnPing = $('#btn-ping-closest');
-    const btnCmd = $('#btn-cmd-light');
-    const btnRev = $('#btn-revoke-sel');
-    if (!np) { btnPing.disabled = true; btnCmd.disabled = true; btnRev.disabled = true; return; }
-    const [nid, sidx, st, secVal, primaryVal, boot, rssi, label, , , , closestId, closestDist, peerDeg] = np.row;
-    const m = simState.metrics || {};
-    const g01Online = m.g01_online !== false;
-    const h01Online = m.h01_online !== false;
-    const stateText = st === 2 ? '✕ BLOCKED' : st === 1 ? '● ONLINE' : '○ OFFLINE';
-    const peerInfo = closestId != null ? `Closest: Rm ${closestId} (${closestDist}m) · ${peerDeg}/5 peers` : 'No active peer';
-    $('#sel-summary').textContent = `${label} · ${stateText} · ${peerInfo} · G0${sidx + 1} · Boot #${boot} · ${rssi} dBm · ${formatPrimaryReading(nid, primaryVal, secVal)}`;
-    btnPing.disabled = st !== 1;
-    const canLight = st === 1 && g01Online && h01Online && nid !== 259;
-    btnCmd.disabled = !canLight;
-    btnCmd.textContent = nid === 259 ? 'Sensor Only (N03)' : (g01Online && h01Online ? 'Toggle Light (HMAC Cmd)' : 'Toggle Light (Link Down)');
-    btnRev.disabled = !g01Online || !h01Online;
-    btnRev.textContent = st === 2 ? 'Re-Admit Node' : 'Revoke Node';
-  }
-
-  function syncControlsFromConfig(c) {
-    if (c.loss_pct != null && Number($('#sl-loss').value) !== Number(c.loss_pct)) {
-      $('#sl-loss').value = String(c.loss_pct);
-      $('#lbl-loss').textContent = `${c.loss_pct}%`;
+    const np = selectedId != null ? nodePos.get(selectedId) : null;
+    const b1 = $('#btn-act-primary'), b2 = $('#btn-act-secondary'), bp = $('#btn-p2p-pod'), br = $('#btn-revoke-sel');
+    if (!np) { b1.disabled = b2.disabled = bp.disabled = br.disabled = true; return; }
+    const [nid, sidx, st, sv, pv, boot, rssi, lbl, role, , , pid, rf, tv, podIdx] = np.row;
+    const m = simState.metrics || {}, gOn = m.g01_online !== false, hOn = m.h01_online !== false;
+    const shOn = ((simState.shards || [])[sidx]?.online !== false);
+    $('#sel-summary').textContent = `${lbl} · ${st === 2 ? '✕ BLOCKED' : st === 1 ? '● ONLINE' : '○ OFFLINE'} · Pod ${podIdx} (G0${sidx + 1}${role === 'env_coord' && !shOn ? ' ★BACKUP' : ''}) · Peer ${pid || '—'} · Ring ${rf}/180 · Boot #${boot} · ${rssi} dBm · ${fmtRead(role, pv, sv, tv)}`;
+    if (role === 'actuator_a' || role === 'actuator_b') {
+      b1.disabled = !(st === 1 && shOn && hOn); b1.textContent = 'Toggle Light';
+      b2.disabled = st !== 1; b2.textContent = (st === 1 && shOn && hOn) ? 'Window 15/45/75° (V2 Cmd)' : 'Window Button (Local)';
+      bp.disabled = st !== 1; bp.textContent = 'Pod P2P ↔ Env';
+    } else if (role === 'env_coord') {
+      b1.disabled = st !== 1; b1.textContent = 'Spike 27.5°C (Open)';
+      b2.disabled = st !== 1; b2.textContent = 'Cool 22.0°C (Close)';
+      bp.disabled = st !== 1; bp.textContent = 'Send Env → Actuators';
+    } else {
+      b1.disabled = true; b1.textContent = role === 'water_light' ? 'Water/Lx Sensor' : 'Temp/CO₂ Sensor';
+      b2.disabled = true; b2.textContent = 'Read-Only';
+      bp.disabled = st === 2; bp.textContent = 'Direct P2P (N04↔N05)';
     }
-    if (c.latency_ms != null && Number($('#sl-lat').value) !== Number(c.latency_ms)) {
-      $('#sl-lat').value = String(c.latency_ms);
-      $('#lbl-lat').textContent = `${c.latency_ms} ms`;
-    }
-    if (c.link_mode && $('#sel-link').value !== c.link_mode) $('#sel-link').value = c.link_mode;
-    if (c.auto_attacks != null) $('#chk-atk').checked = Boolean(c.auto_attacks);
-    if (c.show_p2p_mesh != null) $('#chk-p2p').checked = Boolean(c.show_p2p_mesh);
+    br.disabled = !shOn || !hOn; br.textContent = st === 2 ? 'Re-Admit Node' : 'Revoke Node';
   }
 
   function renderUI() {
-    const m = simState.metrics || {};
-    const c = simState.config || {};
-    syncControlsFromConfig(c);
-    const g01Online = m.g01_online !== false;
-    const h01Online = m.h01_online !== false;
-    const coordId = Number(m.coordinator_id || 1);
-    const coordTerm = Number(m.coordinator_term || 1);
+    const m = simState.metrics || {}, r = simState.resources || {}, c = simState.config || {};
+    if (c.loss_pct != null) { $('#sl-loss').value = String(c.loss_pct); $('#lbl-loss').textContent = `${c.loss_pct}%`; }
+    if (c.latency_ms != null) { $('#sl-lat').value = String(c.latency_ms); $('#lbl-lat').textContent = `${c.latency_ms} ms`; }
+    if (c.rate_mult != null) { $('#sl-rate').value = String(c.rate_mult); $('#lbl-rate').textContent = `${c.rate_mult}×`; }
+    if (c.n03_temp_c != null) { $('#sl-temp').value = String(c.n03_temp_c); $('#lbl-temp').textContent = `${c.n03_temp_c} °C`; }
+    if (c.link_mode) $('#sel-link').value = c.link_mode;
+    if (c.strict_lmk != null) $('#chk-lmk').checked = Boolean(c.strict_lmk);
+    if (c.burst_rf != null) $('#chk-burst').checked = Boolean(c.burst_rf);
+    if (c.auto_attacks != null) $('#chk-atk').checked = Boolean(c.auto_attacks);
+    if (c.show_p2p_mesh != null) $('#chk-p2p').checked = Boolean(c.show_p2p_mesh);
 
-    const modeBadge = $('#badge-mode');
-    modeBadge.classList.remove('ok', 'bad', 'warn');
-    if (!g01Online) {
-      modeBadge.textContent = `★ N03 COORD (T${coordTerm})`;
-      modeBadge.classList.add('bad');
-    } else if (!h01Online) {
-      modeBadge.textContent = '⚠ H01 DOWN · PEERS LIVE';
-      modeBadge.classList.add('warn');
-    } else {
-      modeBadge.textContent = `● COORD G01 (T${coordTerm})`;
-      modeBadge.classList.add('ok');
-    }
+    const gOn = m.g01_online !== false, hOn = m.h01_online !== false, cid = Number(m.coordinator_id || 1), ct = Number(m.coordinator_term || 1);
+    const bkN = Number(m.active_backup_coords || 0), onGw = Number(m.online_gateways ?? (gOn ? 1 : 0)), totGw = Number(m.gateways || 1);
+    const mb = $('#badge-mode'); mb.className = 'pill ' + (onGw === 0 ? 'bad' : bkN > 0 || !hOn ? 'warn' : 'ok');
+    mb.textContent = bkN > 0 ? `★ ${bkN} POD BACKUP COORD (${onGw}/${totGw} GW)` : !hOn ? '⚠ H01 DOWN · PEERS LIVE' : `● COORD G01 (${onGw}/${totGw} GW)`;
+    $('#badge-scale').textContent = `${m.online || 0}/${m.total || 0} (${m.pods || 0} Pods) · ${totGw} GW`;
+    $('#badge-link').textContent = `${c.link_mode === 'lora' ? `LoRa 433 (${r.lora_airtime_pct || 0}%)` : 'ESP-NOW LMK'}${c.burst_rf ? ' · Burst' : ''}`;
+    $('#badge-keygen').textContent = `keyGen ${m.key_generation_hex || '0x98af7fc1'}`;
 
-    $('#badge-scale').textContent = `${m.online || 0}/${m.total || 0} · ${m.gateways || 1} Wing`;
-    $('#badge-link').textContent = c.link_mode === 'lora' ? `LoRa 433 (${m.lora_duty_pct || 0}%)` : 'ESP-NOW LMK';
-    $('#kpi-online').textContent = `${m.online || 0} / ${m.total || 0}`;
-    $('#kpi-shards').textContent = `${m.gateways || 1} Bridge shard(s) · ${m.blocked || 0} revoked`;
+    const bn = String(r.bottleneck || 'HEALTHY'), bb = $('#bottleneck-box');
+    const isBad = /Overflow|Saturated|Denied|Cap|Critical|Wrap|Cooldown/i.test(bn);
+    const isOk = /HEALTHY/i.test(bn);
+    bb.textContent = isBad ? `Bottleneck: ${bn}` : isOk ? `Status: ${bn}` : `Mode Note: ${bn}`;
+    bb.className = 'bottleneck-box' + (isBad ? ' bad' : !isOk ? ' warn' : '');
 
-    $('#kpi-p2p').textContent = coordId === 259 ? `★ N03 Coord (T${coordTerm})` : `Coord: G01 (T${coordTerm})`;
-    $('#kpi-p2p-sub').textContent = `${m.p2p_frames || 0} P2P · Hist: ${m.history_buffered || 0} buf / ${m.history_acked || 0} ACK`;
-
-    $('#kpi-lat').textContent = `${m.p50_ms || 0} / ${m.p99_ms || 0} ms`;
-    $('#kpi-retries').textContent = `${m.collision_pct || 0}% coll · ${m.retries || 0} retries`;
-
-    const util = Math.max(Number(m.uart_util_pct || 0), Number(m.uart_queue_pct || 0));
-    const uartUp = g01Online && h01Online;
-    $('#kpi-uart').textContent = uartUp ? `${util}%` : '✕ OFFLINE';
-    const prog = $('#uart-prog');
-    prog.value = uartUp ? util : 0;
-    prog.textContent = uartUp ? `${util}%` : '0%';
-    $('#kpi-rate').textContent = `${m.uart_bps || 0} B/s · queue ${m.uart_queue_bytes || 0}/${m.uart_queue_cap || 4096} B · ${m.uart_tail_drops || 0} drops`;
-
-    const totalBlk = (m.strike_blocked || 0) + (m.spoof_blocked || 0) + (m.tamper_blocked || 0) + (m.replay_blocked || 0);
-    $('#kpi-blocked').textContent = `${totalBlk} blocked`;
+    $('#kpi-online').textContent = `${m.online || 0} / ${m.total || 0} (${r.peers_per_gw || 0}/GW)`;
+    $('#kpi-shards').textContent = `${m.pods || 0} pods · ${bkN} backup coord · ${r.lmk_blocked || 0} LMK cap · ${m.blocked || 0} rev`;
+    const u = Number(r.uart_util_pct || 0), up = onGw > 0 && hOn;
+    $('#kpi-uart').textContent = up ? `${u}% (${r.uart_bps || 0} B/s)` : '✕ UART OFFLINE';
+    $('#uart-prog').value = up ? Math.min(100, u) : 0;
+    $('#kpi-rate').textContent = `RX[12]=${r.g01_rx_q || 0} (${r.g01_rx_drops || 0} drp) · Out[8]=${r.g01_out_q || 0} (${r.g01_uart_drops || 0} drp)`;
+    $('#kpi-airtime').textContent = `ESP ${r.espnow_airtime_pct || 0}% · LoRa ${r.lora_airtime_pct || 0}%`;
+    $('#kpi-lora-sub').textContent = `ToA ${r.lora_toa_ms || 112.9} ms · ${r.lora_cooldown_skips || 0} skips · ${r.lora_aloha_coll_pct || 0}% ALOHA`;
+    $('#kpi-ram').textContent = `G01 ${r.g01_ram_kb || 48.1} + 45K = ${r.g01_runtime_ram_kb || 93.1} KB`;
+    $('#kpi-ram-sub').textContent = `H01 ${r.h01_rss_mb || 0} MB · SQLite ${r.h01_sqlite_kb || 0} KB · Ring ${r.hist_ring_fill || 0}/180`;
+    $('#kpi-lat').textContent = `${m.p50_ms || 0}/${m.p99_ms || 0} ms · CPU ${r.g01_cpu_pct || 0}%`;
     $('#kpi-sec-detail').textContent = `3-Strike ${m.strike_blocked || 0} · Spoof ${m.spoof_blocked || 0} · Tamper ${m.tamper_blocked || 0} · Replay ${m.replay_blocked || 0}`;
+    $('#btn-toggle-g01').textContent = totGw > 1 ? (gOn ? 'Kill G01 Shard' : 'Restore G01 Shard') : (gOn ? 'Kill G01' : 'Restore G01');
+    $('#btn-toggle-h01').textContent = hOn ? 'Kill H01 Host' : 'Restore H01 Host';
+    $('#kpi-cmds').textContent = `${m.commands_applied || 0} cmds · ${m.window_transitions || 0} flips · ${m.history_acked || 0} ACK`;
+    $('#kpi-p2p-summary').textContent = `Backup Coords: ${bkN}/${m.pods || 1} pods · ${m.p2p_frames || 0} P2P`;
 
-    const btnG01 = $('#btn-toggle-g01');
-    btnG01.textContent = g01Online ? 'Kill G01 (N03 Failover)' : 'Restore G01 (+SQLite)';
-    btnG01.classList.toggle('warn', g01Online);
-    btnG01.classList.toggle('primary', !g01Online);
-
-    const btnH01 = $('#btn-toggle-h01');
-    btnH01.textContent = h01Online ? 'Kill H01 Host (Keep Peers)' : 'Restore H01 Host';
-
-    $('#kpi-cmds').textContent = `${m.commands_applied || 0} verified cmds · ${m.reboots_ok || 0} reboots recovered`;
-
+    if (simState.sweep?.length) {
+      $('#sweep-card').style.display = 'block';
+      $('#sweep-tbody').replaceChildren(...simState.sweep.map(w => {
+        const tr = document.createElement('tr');
+        const cells = [w.config, `${w.joined}/${w.nodes}`, String(w.peers_per_gw), `${w.uart_bps} B/s (${w.uart_util_pct}%)`, String(w.g01_rx_drops + w.g01_uart_drops + w.lora_cooldown_skips), `${w.g01_ram_kb} KB`, `${w.lora_aloha_coll_pct}%`, w.bottleneck];
+        cells.forEach((txt, idx) => {
+          const td = document.createElement('td');
+          if (idx === 0) { const st = document.createElement('strong'); st.textContent = txt; td.appendChild(st); }
+          else td.textContent = txt;
+          tr.appendChild(td);
+        });
+        return tr;
+      }));
+    }
     const ws = simState.wire_sample || {};
-    if (ws.m05) {
-      $('#wire-m05-meta').textContent = `PeerLink ${ws.m05.dir} · ${ws.m05.msg_type} · Node ${ws.m05.node_id} (${ws.m05.shard}, key=${ws.m05.key8}, ${ws.m05.len_bytes} B) · ${ws.m05.desc}`;
-      $('#wire-m05-hex').textContent = ws.m05.raw_hex;
-    }
-    if (ws.m15) {
-      $('#wire-m15-meta').textContent = `M15 UART COBS+CRC32C · ${ws.m15.rtype_name} · ${ws.m15.len_bytes} B encoded`;
-      $('#wire-m15-hex').textContent = ws.m15.raw_hex;
-    }
-    updateInspector();
-    drawSparkline();
+    if (ws.m05) { $('#wire-m05-meta').textContent = `${ws.m05.dir} · ${ws.m05.msg_type} · ${ws.m05.len_bytes}B`; $('#wire-m05-hex').textContent = ws.m05.raw_hex; }
+    if (ws.m15) { $('#wire-m15-meta').textContent = `M15 COBS+CRC32C · ${ws.m15.rtype_name || ws.m15.rtype_hex} · ${ws.m15.len_bytes}B`; $('#wire-m15-hex').textContent = ws.m15.raw_hex; }
+    updateInspector(); drawSpark();
   }
 
   async function poll() {
     try {
-      const res = await fetch(`/sim/api/state?since=${sinceSeq}`, { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      simState = data;
-      sinceSeq = data.next_seq || sinceSeq;
-      if (selectedId == null && data.nodes?.length) {
-        const flagship = data.nodes.find(r => r[0] === 257);
-        selectedId = flagship ? flagship[0] : data.nodes[0][0];
-      }
-      computeLayout(canvas.clientWidth || 640, canvas.clientHeight || 490);
-      for (const pkt of data.packets || []) {
-        addPulse(pkt);
-        if (pkt.kind !== 'telemetry' && pkt.kind !== 'p2p_alert') {
-          pushFeed(pkt.kind, pkt.detail);
-        } else if (pkt.kind === 'p2p_alert' && pkt.dst_node_id == null) {
-          pushFeed(pkt.kind, pkt.detail);
-        } else if (Math.random() < 0.08) {
-          pushFeed(pkt.kind, pkt.detail);
-        }
-      }
-      rateHistory.push({ fps: Number(data.metrics?.frames_per_s || 0), lat: Number(data.metrics?.p99_ms || 0) });
-      if (rateHistory.length > 50) rateHistory.shift();
+      const r = await fetch(`/sim/api/state?since=${sinceSeq}`, { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      simState = d; sinceSeq = d.next_seq || sinceSeq;
+      if (selectedId == null && d.nodes?.length) selectedId = (d.nodes.find(x => x[0] === 257) || d.nodes[0])[0];
+      computeLayout(canvas.clientWidth || 640, canvas.clientHeight || 465);
+      for (const p of d.packets || []) { addPulse(p); if (p.kind !== 'telemetry' || Math.random() < 0.14) pushFeed(p.kind, p.detail); }
+      rateHist.push({ fps: Number(d.metrics?.frames_per_s || 0), lat: Number(d.metrics?.p99_ms || 0) });
+      if (rateHist.length > 50) rateHist.shift();
       renderUI();
-    } catch { /* retry next tick */ }
+    } catch {}
   }
 
-  function hitTest(ev) {
-    const rect = canvas.getBoundingClientRect();
-    const x = ev.clientX - rect.left;
-    const y = ev.clientY - rect.top;
-    let best = null, bestD = 169;
-    for (const [nid, np] of nodePositions) {
-      const d = (np.x - x) ** 2 + (np.y - y) ** 2;
-      if (d < bestD) { bestD = d; best = { nid, np, x, y }; }
-    }
+  function hit(ev) {
+    const rc = canvas.getBoundingClientRect(), x = ev.clientX - rc.left, y = ev.clientY - rc.top;
+    let best = null, bd = 220;
+    for (const [nid, np] of nodePos) { const d = (np.x - x) ** 2 + (np.y - y) ** 2; if (d < bd) { bd = d; best = { nid, np, x, y }; } }
     return best;
   }
-
+  function hitShard(ev) {
+    const rc = canvas.getBoundingClientRect(), x = ev.clientX - rc.left, y = ev.clientY - rc.top;
+    for (const [sidx, sp] of shardPos) {
+      const bw = sp.bw || 140, bh = sp.bh || 26;
+      if (Math.abs(x - sp.x) <= bw / 2 && Math.abs(y - sp.y) <= bh / 2) return { sidx, sp, x, y };
+    }
+    return null;
+  }
   canvas.addEventListener('pointermove', ev => {
-    const hit = hitTest(ev);
-    const tip = $('#tooltip');
-    if (!hit) { hoverNode = null; tip.style.display = 'none'; return; }
-    hoverNode = hit.nid;
-    const [nid, , st, secVal, primaryVal, , , label, , , , closestId, closestDist] = hit.np.row;
-    const peerTxt = closestId != null ? `Closest: Rm ${closestId} (${closestDist}m)` : 'No peer';
-    tip.textContent = `${label} (${st === 2 ? 'BLOCKED' : 'OK'}) · ${peerTxt} · ${formatPrimaryReading(nid, primaryVal, secVal)}`;
-    tip.style.left = `${Math.min(canvas.clientWidth - 270, hit.x + 12)}px`;
-    tip.style.top = `${Math.max(8, hit.y - 28)}px`;
-    tip.style.display = 'block';
+    const tp = $('#tooltip'), shHit = hitShard(ev);
+    if (shHit) {
+      hoverNode = null; canvas.style.cursor = 'pointer';
+      const sh = shHit.sp.sh || { id: `G0${shHit.sidx + 1}`, online: true, online_nodes: 0, total: 0 };
+      tp.textContent = `${sh.id} (${sh.online !== false ? 'ONLINE' : 'OFFLINE'}) · ${sh.online_nodes ?? 0}/${sh.total ?? 0} nodes · Click box to kill/restore this shard`;
+      tp.style.left = `${Math.min(canvas.clientWidth - 300, shHit.x + 12)}px`; tp.style.top = `${Math.max(8, shHit.y - 28)}px`; tp.style.display = 'block';
+      return;
+    }
+    const h = hit(ev);
+    canvas.style.cursor = h ? 'pointer' : 'crosshair';
+    if (!h) { hoverNode = null; tp.style.display = 'none'; return; }
+    hoverNode = h.nid;
+    const [, , st, sv, pv, , , lbl, role, , , pid, rf, tv] = h.np.row;
+    tp.textContent = `${lbl} (${st === 2 ? 'BLOCKED' : 'OK'}) · Peer ${pid || '—'} · Ring ${rf}/180 · ${fmtRead(role, pv, sv, tv)}`;
+    tp.style.left = `${Math.min(canvas.clientWidth - 280, h.x + 12)}px`; tp.style.top = `${Math.max(8, h.y - 28)}px`; tp.style.display = 'block';
   });
-  canvas.addEventListener('pointerleave', () => { hoverNode = null; $('#tooltip').style.display = 'none'; });
+  canvas.addEventListener('pointerleave', () => { hoverNode = null; canvas.style.cursor = 'crosshair'; $('#tooltip').style.display = 'none'; });
   canvas.addEventListener('click', ev => {
-    const hit = hitTest(ev);
-    if (hit) { selectedId = hit.nid; updateInspector(); }
-  });
-
-  async function runAction(payload, title = null, body = null) {
-    closeScaleMenu();
-    try {
-      const out = await postJson('/sim/api/action', payload);
-      if (title && body) setStory(title, body);
-      await poll();
-      return out;
-    } catch (err) {
-      pushFeed('drop', `Action failed: ${err.message}`);
-      return null;
-    }
-  }
-
-  async function pushConfig() {
-    const loss_pct = Number($('#sl-loss').value);
-    const latency_ms = Number($('#sl-lat').value);
-    const link_mode = $('#sel-link').value;
-    const auto_attacks = $('#chk-atk').checked;
-    const show_p2p_mesh = $('#chk-p2p').checked;
-    $('#lbl-loss').textContent = `${loss_pct}%`;
-    $('#lbl-lat').textContent = `${latency_ms} ms`;
-    try {
-      await postJson('/sim/api/config', { loss_pct, latency_ms, link_mode, auto_attacks, show_p2p_mesh });
-      await poll();
-    } catch (err) {
-      pushFeed('drop', `Config update failed: ${err.message}`);
-    }
-  }
-
-  async function runShowcaseStep(step) {
-    setStory(STORIES[step][0], STORIES[step][1], step);
-    if (step !== 6) {
-      await postJson('/sim/api/action', { action: 'toggle_h01', online: true }).catch(() => {});
-      await postJson('/sim/api/action', { action: 'toggle_g01', online: true }).catch(() => {});
-      await postJson('/sim/api/action', { action: 'clear_p2p_alert' }).catch(() => {});
-    }
-    if (step === 1) {
-      await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, link_mode: 'espnow', auto_attacks: true, show_p2p_mesh: true });
-      await runAction({ action: 'scale_to', target: 200, gateways: 1 });
-    } else if (step === 2) {
-      await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, link_mode: 'espnow', auto_attacks: false, show_p2p_mesh: true });
-      await runAction({ action: 'three_strike', node_id: 258 });
-      await runAction({ action: 'attack', kind: 'spoof', count: 15 });
-      await runAction({ action: 'attack', kind: 'tamper', count: 15 });
-      await runAction({ action: 'attack', kind: 'replay', count: 15 });
-    } else if (step === 3) {
-      await postJson('/sim/api/config', { loss_pct: 18, latency_ms: 45, link_mode: 'espnow', auto_attacks: true, show_p2p_mesh: true });
-      await runAction({ action: 'attack', kind: 'tamper', count: 15 });
-      await runAction({ action: 'attack', kind: 'replay', count: 15 });
-      await runAction({ action: 'reboot_storm', fraction: 0.25 });
-    } else if (step === 4) {
-      await postJson('/sim/api/config', { loss_pct: 8, latency_ms: 68, link_mode: 'lora', auto_attacks: false, show_p2p_mesh: true });
-      await runAction({ action: 'reboot_storm', fraction: 0.10 });
-    } else if (step === 5) {
-      await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, link_mode: 'espnow', auto_attacks: true, show_p2p_mesh: true });
-      await runAction({ action: 'scale_to', target: 1000, gateways: 4 });
-    } else if (step === 6) {
-      await postJson('/sim/api/config', { loss_pct: 6, latency_ms: 10, link_mode: 'espnow', auto_attacks: false, show_p2p_mesh: true });
-      await runAction({ action: 'toggle_g01', online: false });
-      await runAction({ action: 'p2p_gossip', origin: 259, event: 'G01_FAILOVER_ALERT' });
-    }
-  }
-
-  document.querySelectorAll('[data-step]').forEach(btn => {
-    btn.addEventListener('click', () => runShowcaseStep(Number(btn.dataset.step)));
-  });
-
-  $('#btn-wave50').addEventListener('click', () => runAction({ action: 'wave', count: 50 }, 'Manual Wave +50 Rooms', 'Admitted 50 more rooms with HMAC-SHA256 & rebuilt closest spatial P2P links.'));
-  $('#btn-cap300').addEventListener('click', () => runAction({ action: 'scale_to', target: 300, gateways: 1 }, '300 Rooms on 1 Bridge (No 255 Cap!)', 'Per-device 32-byte secrets in V2 code remove the old 255-key Simple8 ceiling cleanly.'));
-  $('#btn-shard500').addEventListener('click', () => runAction({ action: 'scale_to', target: 500, gateways: 4 }, '4×Bridge Sharding (500 Rooms)', 'Distributed 500 rooms across Wing G01..G04 with inter-wing P2P bridges.'));
-  $('#btn-shard1000').addEventListener('click', () => runShowcaseStep(5));
-  $('#btn-toggle-h01').addEventListener('click', () => runAction({ action: 'toggle_h01' }, 'H01 Host Outage Toggle', 'When H01 UNO Q is offline, existing rooms stay live on G01/P2P while new admissions pause.'));
-  $('#btn-p2p-gossip').addEventListener('click', () => runAction({ action: 'p2p_gossip', origin: selectedId || 259, event: 'EMERGENCY_ALERT' }, 'Closest-Peer HMAC P2P Ripple', 'PeerLink HMAC-SHA256-128 frames hopping neighbor-by-neighbor with zero G01 involvement.'));
-  $('#btn-toggle-g01').addEventListener('click', async () => {
-    const res = await runAction({ action: 'toggle_g01' });
-    if (res) {
-      if (res.g01_online) {
-        setStory(`G01 Reclaimed (Term ${res.coordinator_term}) · SQLite History Flushed`, `Reconciled ${res.flushed_history} buffered 10s outage window(s) into bridge_history.sqlite3 via StorageAck without repeating commands.`);
-      } else {
-        setStory(`G01 Killed → ★ N03 (259) Elected Backup Coordinator (Term ${res.coordinator_term})`, 'N03 (259) broadcasts BackupCoordinator messages and rooms buffer 10s history windows locally.');
-      }
-    }
-  });
-  $('#btn-ping-closest').addEventListener('click', async () => {
-    if (selectedId == null) return;
-    const res = await runAction({ action: 'ping_closest', node_id: selectedId });
-    if (res?.ok) {
-      setStory(
-        `Direct ESP32 ↔ ESP32 Closest-Peer · Rm ${res.src} ↔ Rm ${res.dst}`,
-        `Real PeerLink HMAC-SHA256-128 ping/ACK over ${res.dist_m} m in ${res.rtt_ms} ms (Coord=${res.coordinator_id === 259 ? 'N03' : 'G01'}). Inspect hex below!`
-      );
-    }
-  });
-  $('#btn-three-strike').addEventListener('click', () => runAction({ action: 'three_strike', node_id: 258 }, STORIES[2][0], 'Sent 3 distinct bad HMAC proofs for N02 (258) -> permanently blocked in registry & policy!'));
-  $('#btn-atk-replay').addEventListener('click', () => runAction({ action: 'attack', kind: 'replay', count: 15 }, 'Replay Attack (15× Old Seq)', 'Captured PeerLink frames rejected by monotonic sequence/boot guard.'));
-  $('#btn-atk-tamper').addEventListener('click', () => runAction({ action: 'attack', kind: 'tamper', count: 15 }, 'HMAC-SHA256 Tamper (15× Bit-Flips)', 'Modified payloads rejected fail-closed by 128-bit constant-time HMAC check.'));
-  $('#btn-reboot-25').addEventListener('click', () => runAction({ action: 'reboot_storm', fraction: 0.25 }, '25% Node Reboot Storm', 'Boot counters incremented; PeerLink sequence windows reset via fresh HMAC admission.'));
-  $('#sl-loss').addEventListener('input', () => { $('#lbl-loss').textContent = `${$('#sl-loss').value}%`; });
-  $('#sl-lat').addEventListener('input', () => { $('#lbl-lat').textContent = `${$('#sl-lat').value} ms`; });
-  $('#sl-loss').addEventListener('change', pushConfig);
-  $('#sl-lat').addEventListener('change', pushConfig);
-  $('#sel-link').addEventListener('change', pushConfig);
-  $('#chk-atk').addEventListener('change', pushConfig);
-  $('#chk-p2p').addEventListener('change', pushConfig);
-
-  $('#btn-cmd-light').addEventListener('click', async () => {
-    if (selectedId == null) return;
-    try {
-      const roomsData = await (await fetch('/api/v1/rooms', { cache: 'no-store' })).json();
-      const room = (roomsData.rooms || []).find(r => r.node_id === selectedId);
-      const res = room?.resources?.find(x => x.kind === 'light');
-      if (!res) throw new Error('Light resource missing');
-      const isBinary = selectedId === 257 || selectedId === 258;
-      const nextVal = isBinary ? (Number(res.value) >= 5000 ? 0 : 10000) : (Number(res.value) > 50 ? 15 : 100);
-      await postJson('/api/v1/commands', {
-        command_id: randomHex16(),
-        resource_id: res.resource_id,
-        action: 'SET',
-        value: nextVal,
-        expected_owner_boot_id: Number(res.owner_boot_id),
-        expected_state_version: res.state_version,
-        lease_ms: isBinary ? 0 : 60000,
-        ttl_ms: 8000,
+    const shHit = hitShard(ev);
+    if (shHit) {
+      runAction({ action: 'toggle_shard', shard_idx: shHit.sidx }).then(r => {
+        if (r) setStory(`${r.shard_online ? `G0${shHit.sidx + 1} Restored` : `G0${shHit.sidx + 1} Killed (Partial Failover)`}`, r.shard_online ? `Flushed ${r.flushed_history} records; active backup pods = ${r.active_backup_coords}.` : `Only pods on G0${shHit.sidx + 1} switched to their local Env/Coord ★ (${r.active_backup_coords} pod(s) active); other gateways keep streaming.`);
       });
-      await poll();
-    } catch (err) {
-      pushFeed('drop', `Command failed: ${err.message}`);
+      return;
     }
+    const h = hit(ev); if (h) { selectedId = h.nid; updateInspector(); }
   });
 
-  $('#btn-revoke-sel').addEventListener('click', async () => {
-    if (selectedId == null) return;
-    const np = nodePositions.get(selectedId);
-    const isBlocked = np && np.row[2] === 2;
+  async function runAction(payload, t = null, b = null) {
+    closeMenu();
+    try { const out = await postJson('/sim/api/action', payload); if (t && b) setStory(t, b); await poll(); return out; }
+    catch (err) { pushFeed('drop', `Action failed: ${err.message}`); return null; }
+  }
+  async function pushConfig() {
     try {
-      if (isBlocked) {
-        const label = np ? np.row[7] : `Room ${selectedId}`;
-        await postJson(`/api/v1/admin/nodes/${selectedId}/approve`, { node_id: selectedId, room_id: `room_${selectedId}`, label });
-      } else {
-        await postJson(`/api/v1/admin/nodes/${selectedId}/revoke`, {});
-      }
+      await postJson('/sim/api/config', { loss_pct: Number($('#sl-loss').value), latency_ms: Number($('#sl-lat').value), rate_mult: Number($('#sl-rate').value), link_mode: $('#sel-link').value, strict_lmk: $('#chk-lmk').checked, burst_rf: $('#chk-burst').checked, auto_attacks: $('#chk-atk').checked, show_p2p_mesh: $('#chk-p2p').checked });
       await poll();
-    } catch (err) {
-      pushFeed('drop', `Policy update failed: ${err.message}`);
-    }
+    } catch (e) { pushFeed('drop', e.message); }
+  }
+
+  async function runStep(step) {
+    setStory(STORIES[step][0], STORIES[step][1], step);
+    if (step !== 7) { await postJson('/sim/api/action', { action: 'toggle_h01', online: true }).catch(() => {}); await postJson('/sim/api/action', { action: 'toggle_g01', online: true }).catch(() => {}); }
+    if (step === 1) { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: true, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 5, gateways: 1, reset: true }); selectedId = 257; }
+    else if (step === 2) { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: true, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'n03_temp_override', temp_c: 27.5, node_id: 259 }); selectedId = 259; }
+    else if (step === 3) { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'three_strike', node_id: 258 }); await runAction({ action: 'active_scan' }); await runAction({ action: 'p2p_pod_ping', node_id: 260 }); }
+    else if (step === 4) { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 4, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: true, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 200, gateways: 1 }); }
+    else if (step === 5) { await postJson('/sim/api/config', { loss_pct: 5, latency_ms: 68, rate_mult: 1, link_mode: 'lora', strict_lmk: false, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 100, gateways: 1 }); }
+    else if (step === 6) { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: true, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 1000, gateways: 50, reset: true }); }
+    else if (step === 7) { await postJson('/sim/api/config', { loss_pct: 4, latency_ms: 10, rate_mult: 1, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'toggle_g01', online: false }); await runAction({ action: 'n03_temp_override', temp_c: 27.5, all_pods: true }); await runAction({ action: 'outage_fast_forward', minutes: 35.0 }); }
+  }
+
+  document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => runStep(Number(b.dataset.step))));
+  $('#btn-pod1').addEventListener('click', () => runStep(1));
+  $('#btn-pod2-2gw').addEventListener('click', async () => { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: true, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 10, gateways: 2, reset: true }, '2 Pods · 10N on 2 GWs (Stock LMK + Failover)', 'Runs unmodified 5-peer LMK on each gateway. Click G02 on the canvas to fail only G02 while G01 stays online.'); });
+  $('#btn-pod20-20gw').addEventListener('click', async () => { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: true, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 100, gateways: 20, reset: true }, '20 Pods · 100N on 20 GWs (Stock LMK, 5N/GW)', 'Runs unmodified PeerLink::kMaxPeers=5 with hardware LMK encryption across 20 XIAO C6 gateways (0 warnings). Reaching 1,000 nodes with stock 5-peer LMK scales linearly to 200 gateways.'); });
+  $('#btn-pod4').addEventListener('click', async () => { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: false, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 20, gateways: 1, reset: true }, '4 Pods · 20N on 1 GW (20-Peer HW Table, App-HMAC)', '20 nodes fit ESP-IDF\'s 20-peer hardware table using PeerLink app-HMAC instead of 6-peer hardware LMK.'); });
+  $('#btn-wave5').addEventListener('click', () => runAction({ action: 'wave', count: 5 }, '+1 Pod (+5 Real Roles)', 'Added Room A, Room B, Env/Coord, Water/Lx, Temp/CO2.'));
+  $('#btn-uart200').addEventListener('click', () => runStep(4));
+  $('#btn-pod40-4gw').addEventListener('click', async () => { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: true, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 200, gateways: 10, reset: true }, '40 Pods · 200N on 10 GWs (20N/GW · HW 20-Peer)', '10 XIAO C6 bridges keep every radio at 20 peers/GW (inside ESP-IDF\'s 20-peer table) with PeerLink app-HMAC and low UART load.'); });
+  $('#btn-shard500').addEventListener('click', async () => { await postJson('/sim/api/config', { loss_pct: 2, latency_ms: 8, rate_mult: 1, link_mode: 'espnow', strict_lmk: false, burst_rf: false, auto_attacks: true, show_p2p_mesh: true }); await runAction({ action: 'scale_to', target: 500, gateways: 25, reset: true }, '100 Pods · 500N on 25 GWs (20N/GW · HW 20-Peer)', '25 bridges hold every gateway at 20 peers/GW inside ESP-IDF\'s 20-peer hardware table with PeerLink app-HMAC.'); });
+  $('#btn-shard1000').addEventListener('click', () => runStep(6));
+  $('#btn-sweep').addEventListener('click', () => runAction({ action: 'stress_sweep' }, 'Breaking-Point Stress Sweep', 'Empirical capacity limits across 9 hardware configurations rendered below.'));
+  $('#btn-active-scan').addEventListener('click', () => runAction({ action: 'active_scan' }, 'Signed Active Scan (0xA7)', 'H01 sent signed T_SCAN_REQ to G01; ScanProbe fanned to N01..N05.'));
+  $('#btn-rotate-keygen').addEventListener('click', () => runAction({ action: 'rotate_keygen' }, 'kKeyGeneration Rotated', 'Wiped NVS session keys and re-admitted all unblocked nodes cleanly.'));
+  $('#btn-toggle-h01').addEventListener('click', () => runAction({ action: 'toggle_h01' }).then(r => { if (r) setStory(r.h01_online ? 'H01 Host Restored' : 'H01 UNO Q Host Killed', r.h01_online ? 'Dashboard & SQLite ingestion resumed.' : 'Existing admitted rooms keep running local P2P while new admissions pause.'); }));
+  $('#btn-toggle-g01').addEventListener('click', async () => {
+    const r = await runAction({ action: 'toggle_g01' });
+    if (r) setStory(r.shard_online ? `G01 Restored: Flushed ${r.flushed_history} History Records` : `G01 Offline: Local Env/Coords Active (${r.active_backup_coords} pods)`, r.shard_online ? 'Outage windows committed to SQLite via T_HISTORY_ACK.' : 'Every affected pod actuator stays on local Env/Coord hysteresis and Water-CO2 directPeer stays up.');
+  });
+  $('#btn-three-strike').addEventListener('click', () => runAction({ action: 'three_strike', node_id: 258 }));
+  $('#btn-atk-replay').addEventListener('click', () => runAction({ action: 'attack', kind: 'replay', count: 15 }));
+  $('#btn-atk-tamper').addEventListener('click', () => runAction({ action: 'attack', kind: 'tamper', count: 15 }));
+  $('#btn-reboot-25').addEventListener('click', () => runAction({ action: 'reboot_storm', fraction: 0.25 }));
+  $('#btn-ff-10m').addEventListener('click', () => runAction({ action: 'outage_fast_forward', minutes: 10 }));
+  $('#btn-ff-35m').addEventListener('click', () => runAction({ action: 'outage_fast_forward', minutes: 35 }));
+  $('#btn-spike-all').addEventListener('click', () => runAction({ action: 'n03_temp_override', temp_c: 27.5, all_pods: true }).then(r => { if (r) setStory(`All ${r.pods_updated} Pods Spiked to 27.5°C`, `${r.transitions.length} room windows transitioned to 75° across online and backup-coordinated pods.`); }));
+  $('#btn-reconn-burst').addEventListener('click', () => runAction({ action: 'reconnect_burst', minutes: 15 }).then(r => { if (r) setStory(`Reconnect Burst (${r.unpaced.pods} Pods / ${r.unpaced.gws} GW after 15m Outage)`, `Unpaced burst overflowed G0x archived[4] with ${r.unpaced.archived_drops} drops; 15ms-paced flush delivered all ${r.paced.records_delivered} records (${r.paced.archived_drops} drops in ${r.paced.drain_s}s).`); }));
+  $('#sl-loss').addEventListener('input', () => $('#lbl-loss').textContent = `${$('#sl-loss').value}%`);
+  $('#sl-lat').addEventListener('input', () => $('#lbl-lat').textContent = `${$('#sl-lat').value} ms`);
+  $('#sl-rate').addEventListener('input', () => $('#lbl-rate').textContent = `${$('#sl-rate').value}×`);
+  $('#sl-temp').addEventListener('input', () => $('#lbl-temp').textContent = `${$('#sl-temp').value} °C`);
+  ['#sl-loss', '#sl-lat', '#sl-rate', '#sel-link', '#chk-lmk', '#chk-burst', '#chk-atk', '#chk-p2p'].forEach(s => $(s).addEventListener('change', pushConfig));
+  $('#sl-temp').addEventListener('change', () => runAction({ action: 'n03_temp_override', temp_c: Number($('#sl-temp').value), node_id: 259 }));
+
+  $('#btn-act-primary').addEventListener('click', async () => {
+    const np = selectedId != null ? nodePos.get(selectedId) : null; if (!np) return;
+    if (np.row[8] === 'env_coord') { await runAction({ action: 'n03_temp_override', temp_c: 27.5, node_id: selectedId }); return; }
+    try {
+      const rm = ((await (await fetch('/api/v1/rooms', { cache: 'no-store' })).json()).rooms || []).find(x => x.node_id === selectedId);
+      const res = rm?.resources?.find(x => x.kind === 'light'); if (!res) throw new Error('No light resource');
+      const nv = Number(res.value) >= 5000 ? 0 : 10000, isBin = selectedId <= 261;
+      await postJson('/api/v1/commands', { command_id: hex16(), resource_id: res.resource_id, action: 'SET', value: nv, expected_owner_boot_id: Number(res.owner_boot_id), expected_state_version: res.state_version, lease_ms: isBin ? 0 : 60000, ttl_ms: 8000 });
+      await poll();
+    } catch (e) { pushFeed('drop', `Cmd failed: ${e.message}`); }
+  });
+  $('#btn-act-secondary').addEventListener('click', async () => {
+    const np = selectedId != null ? nodePos.get(selectedId) : null; if (!np) return;
+    if (np.row[8] === 'env_coord') { await runAction({ action: 'n03_temp_override', temp_c: 22.0, node_id: selectedId }); return; }
+    const m = simState.metrics || {}, shOn = ((simState.shards || [])[np.row[1]]?.online !== false), hOn = m.h01_online !== false;
+    if (!(np.row[2] === 1 && shOn && hOn)) { await runAction({ action: 'manual_window', node_id: selectedId }); return; }
+    try {
+      const rm = ((await (await fetch('/api/v1/rooms', { cache: 'no-store' })).json()).rooms || []).find(x => x.node_id === selectedId);
+      const res = rm?.resources?.find(x => x.kind === 'cover');
+      if (!res || res.access !== 'RW') { await runAction({ action: 'manual_window', node_id: selectedId }); return; }
+      const cur = Number(res.value || 15), nv = cur < 35 ? 45 : cur < 65 ? 75 : 15;
+      await postJson('/api/v1/commands', { command_id: hex16(), resource_id: res.resource_id, action: 'SET', value: nv, expected_owner_boot_id: Number(res.owner_boot_id), expected_state_version: res.state_version, lease_ms: 0, ttl_ms: 8000 });
+      await poll();
+    } catch (e) { pushFeed('drop', `Window cmd failed: ${e.message}`); }
+  });
+  $('#btn-p2p-pod').addEventListener('click', () => { if (selectedId != null) runAction({ action: 'p2p_pod_ping', node_id: selectedId }); });
+  $('#btn-revoke-sel').addEventListener('click', async () => {
+    const np = selectedId != null ? nodePos.get(selectedId) : null; if (!np) return;
+    try {
+      if (np.row[2] === 2) await postJson(`/api/v1/admin/nodes/${selectedId}/approve`, { node_id: selectedId, room_id: `room_${selectedId}`, label: np.row[7] });
+      else await postJson(`/api/v1/admin/nodes/${selectedId}/revoke`, {});
+      await poll();
+    } catch (e) { pushFeed('drop', e.message); }
   });
 
-  poll();
-  setInterval(poll, 750);
-  requestAnimationFrame(drawTopology);
+  poll(); setInterval(poll, 700); requestAnimationFrame(drawTopology);
 })();
 </script>
 </body>
