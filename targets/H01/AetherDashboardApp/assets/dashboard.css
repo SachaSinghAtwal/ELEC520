@@ -26,6 +26,22 @@
   color: var(--ink);
   background: var(--bg);
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171917;
+  --surface: #1D201E;
+  --card: #242824;
+  --ink: #F6F2E9;
+  --muted: #BDBFB5;
+  --border: #484D46;
+  --accent: #F3966F;
+  --active: #FFAB84;
+  --soft: #483027;
+  --healthy: #8ED5A1;
+  --green-soft: #253D30;
+  --fault: #FF9A94;
+  --shadow: 0 3px 12px #0002;
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-width: 0; }
@@ -69,6 +85,14 @@ a { color: inherit; }
 .workspace { min-width: 0; }
 .top { display: flex; gap: var(--s3); align-items: center; height: 72px; padding: 0 clamp(24px,4vw,64px); border-bottom: 1px solid var(--border); }
 .top-label { font-weight: 650; color: var(--muted); }
+#theme-toggle { background: var(--card); border-color: var(--border); }
+#theme-toggle:hover { background: var(--soft); }
+:root[data-theme="dark"] .moon, :root:not([data-theme="dark"]) .sun { display: none; }
+label[for="theme-choice"] { display: block; margin: var(--s4) 0 var(--s1); }
+#theme-choice { width: 100%; }
+@media (max-width: 460px) {
+  #preview:not([hidden]) + .connection span { display: none; }
+}
 .menu-toggle { display: none; }
 #preview { margin-left: auto; background: var(--soft); color: var(--active); border-radius: 6px; font-size: 12px; font-weight: 700; padding: var(--s1) var(--s2); }
 .connection { display: inline-flex; flex: none; align-items: center; gap: var(--s2); margin-left: auto; color: var(--muted); font-weight: 650; font-size: 13px; }
@@ -176,7 +200,7 @@ summary { min-height: 48px; padding: var(--s3) 0; font-weight: 700; }
 .settings-card .list-row button { flex: none; }
 .settings-card dl { margin-top: var(--s4); }
 .blocked-empty { margin-top: var(--s4); }
-.camera-settings { grid-column: 1/-1; }
+.registry, .camera-settings { grid-column: 1/-1; }
 #camera-view img, #camera-view video { display: block; max-width: 100%; max-height: 480px; }
 .main-footer { display: flex; justify-content: space-between; gap: var(--s2); color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); margin-top: var(--s6); padding-top: var(--s4); }
 #notice:not(:empty) { position: fixed; z-index: 3; bottom: var(--s4); right: var(--s4); max-width: min(430px,calc(100% - 32px)); padding: var(--s3) var(--s4); color: var(--card); background: var(--ink); border-radius: 10px; overflow-wrap: anywhere; }

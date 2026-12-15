@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F5F2E9">
   <title>Aether | Smart Home</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="packets.css">
   <script type="module" src="dashboard.js"></script>
@@ -28,6 +29,12 @@
         <span class="top-label">Home dashboard</span>
         <span id="preview" hidden>Simulation preview</span>
         <span id="connection" class="connection" data-tone="neutral"><i></i><span>Connecting</span></span>
+        <button id="theme-toggle" class="icon-button" type="button" aria-label="Dark mode" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="moon" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>
+            <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+          </svg>
+        </button>
       </header>
       <main id="main" tabindex="-1">
         <div class="page-heading">
@@ -118,6 +125,15 @@
             <section class="card settings-card"><h2>Blocked devices</h2><p>Blocking removes the room and revokes access. To restore a known node, register its ID again.</p><div id="blocked"></div></section>
             <section class="card settings-card"><h2>System information</h2><div id="system-info"></div>
               <form id="api-form"><label>Controller address <input name="address" type="url" placeholder="Use this UNO Q"></label><button type="submit">Save address</button></form>
+            </section>
+            <section class="card settings-card"><h2>Appearance</h2>
+              <p>System follows your device’s colour scheme. Your choice is saved in this browser.</p>
+              <label for="theme-choice">Theme</label>
+              <select id="theme-choice">
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
             </section>
             <section class="card settings-card"><h2>Device configuration</h2><p>Node hardware and automation thresholds are configured on the devices.</p>
               <details id="selftest"><summary>Gateway self-test</summary><p>Sends a test request to the gateway. The resulting test room appears when the gateway reports it.</p>

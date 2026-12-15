@@ -1,4 +1,5 @@
 #packets { --beat: #527785; --gateway: #956820; }
+[data-theme="dark"] #packets { --beat: #87CDE9; --gateway: #F3C56E; }
 #join-alert {
   background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--fault);
   border-radius: 12px; padding: 14px 18px; margin-bottom: 20px;
@@ -38,6 +39,11 @@
 .flow-box.online rect { stroke: #9db3a2; }
 .flow-box.hub.online rect { fill: var(--green-soft); }
 #flow-h.online rect { fill: var(--soft); stroke: #ce9277; }
+[data-theme="dark"] .flow-lines :is(.online, .uart) { stroke: #73917C; }
+[data-theme="dark"] .flow-box.online rect { stroke: #699879; }
+[data-theme="dark"] #flow-blocked rect { fill: var(--soft); }
+[data-theme="dark"] #flow-blocked text { fill: var(--fault); }
+[data-theme="dark"] #flow-blocked :is(rect, path) { stroke: var(--fault); }
 #flow-dots circle { stroke: var(--card); stroke-width: 1.5; }
 #flow-dots .room { fill: var(--healthy); }
 #flow-dots .beat { fill: var(--beat); }
