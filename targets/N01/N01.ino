@@ -13,8 +13,9 @@
 namespace {
 
 using namespace room::config;
-constexpr bool kServoCalibrated = kClosedCount >= 205 && kClosedCount < kOpenCount && kOpenCount <= 410;
-home::room::State roomState({2600, 2400, 3000}, {15, 75, 30000});
+constexpr bool kPulsesConfigured = kClosedCount >= 205 && kClosedCount < kOpenCount && kOpenCount <= 410;
+constexpr home::room::OutputConfig kWindow{15, 75, 30000};
+home::room::State roomState({2600, 2400, 3000}, kWindow);
 
 class Button {
 public:
@@ -46,6 +47,8 @@ private:
 Button lightButton(kLightButton);
 Button windowButton(kWindowButton);
 bool servoReady = false;
+bool driving = false;
+uint32_t driveStart = 0;
 RoomNetwork network;
 uint32_t lastReport = 0;
 uint32_t lastSample = 0;
@@ -93,28 +96,93 @@ bool writeRegister(uint8_t reg, uint8_t value) {
 }
 
 bool writeWindow() {
-    const uint16_t count = roomState.commandedDegrees() == 15 ? kClosedCount : kOpenCount;
+    const uint16_t count = roomState.commandedDegrees() == kWindow.closedDegrees ? kClosedCount : kOpenCount;
     const uint8_t channel0[] = {
         0, 0, static_cast<uint8_t>(count), static_cast<uint8_t>(count >> 8)
     };
-    return writeRegisters(0x06, channel0, sizeof(channel0));
+    if (!writeRegisters(0x06, channel0, sizeof(channel0))) return false;
+    Wire.beginTransmission(kPca);
+    Wire.write(0x06);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(kPca, sizeof(channel0)) != sizeof(channel0)) return false;
+    for (const auto expected : channel0) {
+        if (Wire.read() != expected) return false;
+    }
+    Serial.printf("[WINDOW] CH0 target_deg=%u verified_count=%u\n",
+                  unsigned(roomState.commandedDegrees()), unsigned(count));
+    return true;
+}
+
+bool stopWindow() {
+    digitalWrite(kOutputDisable, HIGH);
+    driving = false;
+    // The PCA may remain powered across an ESP32 reset. Clear CH0 even when
+    // no endpoints are configured, independently of the physical OE jumper.
+    constexpr uint8_t offHigh = 0x09;  // LED0_OFF_H
+    constexpr uint8_t fullOff = 0x10;
+    if (!writeRegister(offHigh, fullOff)) {
+        Serial.println("[WINDOW] CH0 disable write failed");
+        return false;
+    }
+    Wire.beginTransmission(kPca);
+    Wire.write(offHigh);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(kPca, size_t{1}) != 1 ||
+        Wire.read() != fullOff) {
+        Serial.println("[WINDOW] CH0 disable verification failed");
+        return false;
+    }
+    Serial.println("[WINDOW] CH0 full-off verified");
+    return true;
 }
 
 bool beginServo() {
-    if (!kServoCalibrated || !Wire.begin(kSda, kScl)) return false;
+    if (!Wire.begin(kSda, kScl)) {
+        Serial.println("[WINDOW] I2C startup failed, outputs disabled");
+        return false;
+    }
+    Wire.beginTransmission(kPca);
+    const auto error = Wire.endTransmission();
+    Serial.printf("[WINDOW] PCA=0x%02x channel=0 probe=%u configured=%d OE=%d\n",
+                  unsigned(kPca), unsigned(error), int(kPulsesConfigured), digitalRead(kOutputDisable));
+    if (error || !stopWindow() || !kPulsesConfigured) return false;
     if (!writeRegister(0x00, 0x30) || !writeRegister(0xfe, 121) ||
         !writeRegister(0x01, 0x04) || !writeRegister(0x00, 0x20)) {
         return false;
     }
     delay(1);
-    return writeWindow();
+    // OE is shared. Clear any retained PWM from a previous run before enabling CH0.
+    return writeRegister(0xfd, 0x10);
 }
 
 void updateWindow() {
-    if (servoReady && !writeWindow()) {
-        digitalWrite(kOutputDisable, HIGH);
+    if (!servoReady) return;
+    digitalWrite(kOutputDisable, HIGH);
+    if (!writeWindow()) {
+        stopWindow();
         servoReady = false;
+        Serial.println("[WINDOW] PCA write failed, outputs disabled");
+        return;
     }
+    driveStart = millis();
+    driving = true;
+    digitalWrite(kOutputDisable, LOW);
+    Serial.printf("[WINDOW] target_deg=%u pwm_enabled=%d\n",
+                  unsigned(roomState.commandedDegrees()), int(servoReady));
+}
+
+// Local USB bench control, equivalent to one GPIO33 press.
+bool usbWindowPress() {
+    static constexpr char command[] = "window-toggle";
+    static char line[sizeof(command)];
+    static size_t used = 0;
+    if (!Serial.available()) return false;
+    const int c = Serial.read();
+    if (c == '\n') {
+        const bool match = used == sizeof(command)-1 && !memcmp(line, command, used);
+        used = 0;
+        return match && servoReady && !driving;
+    }
+    if (c != '\r' && used < sizeof(line)) line[used++] = static_cast<char>(c);
+    return false;
 }
 
 }  // namespace
@@ -129,7 +197,6 @@ void setup() {
     Serial.begin(115200);
 
     servoReady = beginServo();
-    if (servoReady) digitalWrite(kOutputDisable, LOW);
 
     network.begin(
         kLocalNodeId,
@@ -144,10 +211,12 @@ void setup() {
                   static_cast<unsigned long long>(network.boot()),
                   static_cast<unsigned long>(network.link().keyGeneration()),
                   servoReady, network.radio().ready(), unsigned(network.radio().version()));
+    updateWindow();
 }
 
 void loop() {
     const uint32_t now = millis();
+    if (driving && now - driveStart >= kDriveMs) servoReady = stopWindow();
     roomState.tick(now);
     network.tick(now);
 
@@ -160,7 +229,7 @@ void loop() {
         Serial.printf("room=%u light=%d version=%lu\n", unsigned(kLocalNodeId),
                       roomState.lightOn(), static_cast<unsigned long>(roomState.lightVersion()));
     }
-    if (windowButton.pressed(now)) {
+    if (windowButton.pressed(now) || usbWindowPress()) {
         roomState.pressWindow(now);
         network.history().event(now, 2, 1, roomState.commandedDegrees());
         updateWindow();
