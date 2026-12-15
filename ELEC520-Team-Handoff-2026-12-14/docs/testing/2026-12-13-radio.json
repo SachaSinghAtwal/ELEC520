@@ -1,8 +1,0 @@
-{
-  "utc": "2026-12-13T16:32:26.9538861Z",
-  "boot": "12",
-  "result": "Gateway: Bench single packet SPI=1 IRQ=6a DIO0=1->1 elapsed_us=36286",
-  "online": true,
-  "after": "12",
-  "sha256": "9F9E157DA59852AA81F3AF8C60D1D3A81972A727174DDC88989A2C7D96A59C4B"
-}

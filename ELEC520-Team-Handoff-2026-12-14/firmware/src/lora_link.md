@@ -1,7 +1,0 @@
-# Ra-02 transport
-
-The cooperative SPI driver requires an explicitly commissioned pin map and radio profile flag. It verifies GPIO capabilities, rejects duplicates and checks the board profile's reserved pins and the radio version. The G01 and N03 production builds also require their respective five commissioned pins to match the [hardware map](../../docs/HARDWARE.md#g01-ra-02); a stale NVS map leaves the radio disabled. It applies the 433.92 MHz, SF7, 125 kHz, CR4/5 candidate profile and the configured transmit limits. Its transmit guard is eight seconds and the send timeout is 500 ms. Confirm installed SX127x/Ra-02 wiring and measure airtime on the bench before enabling transmission.
-
-In explicit-header mode the sender selects whether a payload CRC is present. Check RegHopChannel bit 6 and reject a missing CRC even if PayloadCrcError is clear. [Semtech SX127x datasheet, page 30](https://datacapturecontrol.com/docs/datasheets/sx1276-sx1277-sx1278-sx1279-datasheet.pdf#page=30)
-
-After the 14 December bench fault, the driver checks standby, chip version, payload length and cleared interrupts before entering TX. Only an isolated TxDone flag between 8 and 499 ms is accepted. A timeout, inconsistent readback or failed return to RX resets the module and disables this link until reinitialisation. The initial send return value indicates a queued transmission. Delivery requires evidence from the receiver. ESP-NOW remains independent.

@@ -1,7 +1,0 @@
-# G01 Arduino bridge
-
-UART1 carries M15 over GPIO16 TX and GPIO17 RX at 115200 8N1. The loop uses bounded queues, with telemetry, commands and admission ahead of history. It authenticates production H01 status and data exchanges with `elec-bridge/host-key`, and persists the H01 block-list revision and admitted room MACs. The independent legacy UART self-test builds under `targets/G01`.
-
-M15 `0x37` and `0xA3` carry admission and `0xA5` carries production policy. `0x38` carries node, boot, sequence, kind and live payload. `0x39` carries node, boot and one history record, and `0xA4` carries the durable storage acknowledgement. `0x3A` carries signed gateway status. `0xA6` adds the gateway boot and 32-bit gateway deadline after the legacy command fields. `0x3B` prepends the owner node and boot to an M15 command result. These records append HMAC-SHA256 over `ELEC520 bridge <purpose> v1\0` and payload. The matching H01 decoder and tests are under `display/AetherDashboardApp/python` and `tests/protocol`.
-
-Commands require a current owner state report, an authorised owner and a live ESP-NOW path. G01 translates the deadline conservatively from the owner uptime in its last report. It accepts a result only from the pending command's owner and boot. One command per room may be in flight. A lost result can leave H01 reporting `UNKNOWN`. The WROOM output owner checks the command again before driving the LED.

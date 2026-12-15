@@ -36,8 +36,9 @@ def decode_history(payload, channel_count):
     return (node, str(boot), sequence), body
 
 
-def store_history(path, key, body):
-    """Commit one immutable record. Equal retries succeed and conflicting bytes fail."""
+def store_batch(path, records):
+    """Return identities only after commit. Reject conflicting retries individually."""
+    accepted = []
     with closing(sqlite3.connect(path, timeout=0.2)) as db, db:
         db.execute("PRAGMA synchronous = FULL")
         db.execute("""
@@ -46,11 +47,20 @@ def store_history(path, key, body):
                 payload BLOB NOT NULL, PRIMARY KEY(node, boot, sequence)
             )
         """)
-        db.execute("""
-            INSERT INTO bridge_history VALUES (?, ?, ?, ?)
-            ON CONFLICT (node, boot, sequence) DO NOTHING
-        """, (*key, body))
-        stored = db.execute("SELECT payload FROM bridge_history WHERE node=? AND boot=? AND sequence=?",
-                            key).fetchone()
-        if stored != (body,):
-            raise ValueError("history identity reused with different bytes")
+        for key, body in records:
+            inserted = db.execute("""
+                INSERT INTO bridge_history VALUES (?, ?, ?, ?)
+                ON CONFLICT (node, boot, sequence) DO NOTHING
+            """, (*key, body))
+            if not inserted.rowcount:
+                stored = db.execute("SELECT payload FROM bridge_history WHERE node=? AND boot=? AND sequence=?",
+                                    key).fetchone()
+                if stored != (body,):
+                    continue
+            accepted.append(key)
+    return accepted
+
+
+def store_history(path, key, body):
+    if not store_batch(path, [(key, body)]):
+        raise ValueError("history identity reused with different bytes")

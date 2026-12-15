@@ -1,9 +1,0 @@
-ESP-IDF=v5.2.3
-language=C++17
-host-verification-compiler=Zig 0.13.0 (bundled Clang 18.1.6)
-zig-windows-x86_64-0.13.0.zip.sha256=d859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158
-external-runtime-components=RadioLib 7.8.1 (unmodified selected core sources vendored)
-LoRa-driver=RadioLib 7.8.1 SX1278 / Ai-Thinker RA-02; in-repository ESP-IDF SPI HAL
-RadioLib-7.8.1.zip.sha256=fc8edc1ad7562e7ac5de1774e6222b9235edd8dfdfe25b2a91b978ba0231046d
-security-component=NOT_SUPPLIED (Member 2 integration required)
-cmake-minimum=3.20 (CMake not installed/tested in this environment)

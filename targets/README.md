@@ -1,52 +1,34 @@
-# ELEC520 Targets Inventory & Deployment Guide
+# Device guide
 
-All final device firmware, UNO Q dashboard app assets, and cryptographic keys are consolidated under `targets/`.
+| Build | Hardware | Source | Function |
+|---|---|---|---|
+| G01 · 1 | XIAO ESP32-C6 | [G01](G01/) | Admission relay, policy, radio and signed UART |
+| N01 · 257 and N02 · 258 | ESP32-WROOM | [wroom](wroom/) | Light, buttons and a positional servo on PCA9685 channel 0 |
+| N03 · 259 | XIAO ESP32-C6 | [N03](N03/) | BME280/BMP280, soil ADC and backup coordinator |
+| N04 · 260 | XIAO ESP32-C6 | [demo](demo/) | Simulated water level and illuminance |
+| N05 · 261 | XIAO ESP32-C6 | [demo](demo/) | Simulated temperature and CO₂ |
+| H01 | Arduino UNO Q | [AetherDashboardApp](H01/AetherDashboardApp/) | Dashboard, SQLite history, registry and admission authority |
 
-## Target Inventory
+[common](common/) provides the ESP-NOW and LoRa links and record definitions. [room](room/) adds admission, telemetry and history for all five rooms. The environment in [platformio.ini](../platformio.ini) selects the board and its generated header. N01 and N02 share a pinout. N04 and N05 select different signal profiles by device ID.
 
-| Folder | Node ID | Hardware | Board FQBN | Contents / Role |
-|---|---:|---|---|---|
-| `targets/H01/` | 769 | Arduino UNO Q | App Lab (`AetherDashboardApp_Final.zip`) | Dashboard, SQLite History, Admission Authority (`257`–`261`) |
-| `targets/G01/` | 1 | Seeed XIAO ESP32-C6 | `esp32:esp32:XIAO_ESP32C6` | Final `G01.ino` gateway (M15 UART1 ↔ ESP-NOW + LoRa) + legacy ESP-IDF `main/` |
-| `targets/N01/` | 257 | ESP32-WROOM | `esp32:esp32:esp32` | Final `N01.ino` Room A (Light, Servo inhibited until calibrated, Buttons) + legacy `main/` |
-| `targets/N02/` | 258 | ESP32-WROOM | `esp32:esp32:esp32` | Final `N02.ino` Room B (Light, Servo inhibited until calibrated, Buttons) |
-| `targets/N03/` | 259 | Seeed XIAO ESP32-C6 | `esp32:esp32:XIAO_ESP32C6` | Final `N03.ino` Environment (BME280/BMP280 + Soil `A0` + Backup Coordinator) |
-| `targets/N04/` | 260 | Seeed XIAO ESP32-C6 | `esp32:esp32:XIAO_ESP32C6` | Final `N04.ino` Dummy Water Level (`35.00–85.00%`) + Ambient Light (`320–620 lx`) |
-| `targets/N05/` | 261 | Seeed XIAO ESP32-C6 | `esp32:esp32:XIAO_ESP32C6` | Final `N05.ino` Dummy Temperature (`20.50–23.50 °C`) + CO2 (`450–850 ppm`) |
-| `targets/keys/` | — | — | Python 3 | `master_key_list.json`, `manage_keys.py`, and Arduino key exports |
+## Provisioning
 
-## Updating `N02` (or Any Device) MAC Address
+The [key manager](keys/manage_keys.py) reads one private master. Regenerate after changing hardware configuration or dashboard files.
 
-`N01`'s recorded MAC (`d4:8c:49:56:e9:0c`) is already applied; `N02` uses placeholder `02:52:00:00:01:02` until its board MAC is read. To update it without changing any keys:
+- N02 still has a **placeholder MAC** in the saved roster. Read its actual station MAC before deployment. Run `python targets/keys/manage_keys.py --set-mac N02=XX:XX:XX:XX:XX:XX` with the real address.
+- A MAC change updates the key-generation fingerprint. Rebuild the set and coordinate updates across the network. H01 needs the new roster, and peers need the new address.
+- `--rotate-all` explicitly replaces every network credential and preserves the configured MACs. Back up the private master first and schedule a full coordinated rollout.
+- The UNO Q app reads its bundled roster and bridge key by default. `ELEC520_ADMISSION_FILE` and `ELEC520_BRIDGE_KEY_FILE` can override those paths. Keep runtime data and keys outside source control.
 
-```powershell
-python targets\keys\manage_keys.py --set-mac N02=<mac>
-```
+## Hardware checks
 
-This updates `targets/keys/master_key_list.json`, regenerates every `targets/*/device_keys.h` and `H01`'s `admission_roster.json`, and rebuilds `targets/H01/AetherDashboardApp_Final.zip`.
+1. Match the board and port to the intended image before uploading. G01 uses D6 TX to UNO Q D0 RX and D7 RX to UNO Q D1 TX with a shared ground at 115200 baud. See [G01 configuration](G01/config.h) and [wiring references](../PINS/).
+2. Import the generated H01 ZIP in Arduino App Lab and check the dashboard on port 7000. Verify the gateway and room identities on the Network page. Packet flow displays frames observed by H01. Direct peer traffic and frames rejected below the radio callback may be invisible.
+3. A blocked join appears as an unverified claim. Approving a retry still requires a provisioned identity and a valid proof. A policy ban requires separate registration.
+4. For the WROOM demonstration, use an unloaded positional servo on CH0. The dashboard accepts 15°–75° while the driver reports ready. The 800 ms PWM cutoff and 30 s manual override apply independently. Acknowledgements confirm the commanded target and driver write. There is no shaft-position feedback. Calibrate the endpoints before fitting a linkage.
 
-## Compiling & Flashing (Windows `arduino-cli`)
+## Data path
 
-Use a space-free `--build-path` under `$env:TEMP` on Windows:
+G01 sends COBS-framed M15 records with CRC32C through the UNO Q microcontroller to [Python](H01/AetherDashboardApp/python/main.py). The gateway and dashboard authenticate production records with a bridge HMAC. A command includes the expected owner boot ID, state version and expiry. The room validates those fields before applying a change.
 
-```powershell
-$cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
-
-# XIAO ESP32-C6 targets (G01, N03, N04, N05)
-& $cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --warnings all --build-path "$env:TEMP\elec520_n04" targets\N04
-& $cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p COM7 --input-dir "$env:TEMP\elec520_n04"
-
-# ESP32-WROOM targets (N01, N02)
-& $cli compile --fqbn esp32:esp32:esp32 --warnings all --build-path "$env:TEMP\elec520_n01" targets\N01
-& $cli upload  --fqbn esp32:esp32:esp32 -p COM11 --input-dir "$env:TEMP\elec520_n01"
-```
-
-## Key Rotation, Automatic NVS Sync, and Node Discovery
-
-- **Automatic NVS Key-Generation Sync (`kKeyGeneration`):** Every generated `device_keys.h` carries a 32-bit `kKeyGeneration` hash of the active key set. On boot, `PeerLink` (`N01`–`N05`, `G01`), `RoomNetwork` (`N01`–`N05`), and `G01` (`elec-bridge`) compare NVS `"keyGen"` against `kKeyGeneration` and automatically overwrite stale NVS keys, admission state, and stale policies while preserving monotonic boot counters.
-- **Dual ESP-NOW + LoRa Admission:** Room nodes perform the 4-way H01 HMAC `HELLO -> CHALLENGE -> PROOF -> GRANT` admission handshake directly over encrypted ESP-NOW (`AdmissionUp`/`AdmissionDown`) whenever `G01` is online, with automatic LoRa fallback when ESP-NOW is unavailable.
-- **Active Node Scanning (`H01` <-> `G01`):** `H01` sends signed `T_SCAN_REQ` (`0xA7`) frames every `5 s` while any provisioned node (`257`–`261`) is offline or unadmitted (plus on-demand via the Network page's **Scan for nodes** button). `G01` actively probes paired peers (`BootAnnounce` + `Heartbeat` + `ScanProbe`) every `3 s` until all provisioned nodes are admitted and online.
-
-## Deploying to Arduino UNO Q (`H01`)
-
-Import `targets/H01/AetherDashboardApp_Final.zip` in Arduino App Lab (or via `arduino-app-cli app import`). The archive already includes the rotated `keys/admission_roster.json` and `keys/bridge_key.txt`, which `python/main.py` loads automatically when `ELEC520_ADMISSION_FILE` / `ELEC520_BRIDGE_KEY_FILE` are not overridden.
+History retries use the original node, boot and sequence identity. H01 commits up to 16 already queued records per transaction and acknowledges each matching record after the commit. The packet feed keeps at most 512 metadata entries and limits the initial view to the latest 80 within 30 seconds.

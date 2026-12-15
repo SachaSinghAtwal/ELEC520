@@ -1,4 +1,4 @@
-// Generates D:\Git\ELEC520\docs\cdr\ELEC520_CDR_Presentation.pptx (10-slide 16:9 Week 8 CDR deck).
+// Rebuilds the historical Week 8 CDR deck in docs/cdr.
 // Run via: node tools/build_cdr_deck.mjs
 import { createRequire } from 'node:module';
 import fs from 'node:fs';

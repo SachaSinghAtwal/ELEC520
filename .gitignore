@@ -5,7 +5,6 @@ build-host/
 
 # Provisioned secrets and local non-committed device configs (NO SECRETS IN GIT)
 secrets_local/
-COMMS/config/local/
 
 # Python caches
 __pycache__/
@@ -18,10 +17,18 @@ __pycache__/
 Thumbs.db
 ~$*
 
-
 # Dashboard / gateway
-display/AetherDashboardApp/data/
+targets/H01/AetherDashboardApp/data/
 **/.cache/
-targets/*/sdkconfig
-targets/*/sdkconfig.old
 
+# Local provisioning, generated archives and device builds
+.pio/
+.vscode/
+**/device_keys.h
+**/master_key_list.json
+**/*admission_roster.json
+**/*bridge_key.txt
+targets/H01/*.zip
+*.bin
+*.bundle
+*.sqlite3*

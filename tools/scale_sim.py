@@ -1,7 +1,7 @@
-"""ELEC520 Scale Simulator & Live Dashboard Stress Feeder (14 Dec PlatformIO Handoff).
+"""ELEC520 Scale Simulator & Live Dashboard Stress Feeder (V2).
 
-Exercises the unmodified 14 Dec H01 UNO Q stack
-(`ELEC520-Team-Handoff-2026-12-14/display/AetherDashboardApp/python/main.py`,
+Exercises the unmodified H01 UNO Q stack
+(`targets/H01/AetherDashboardApp/python/main.py`,
 `admission.py`, `history_store.py`) alongside faithful Python models of
 `peer_link.cpp` (HMAC-SHA256-128 + pairwise 32-byte keys + 16-byte ESP-NOW PMK/LMK),
 `room_network.cpp` (N03 Backup Coordinator failover & 10s outage history reconciliation),
@@ -11,8 +11,8 @@ to 1,000+ rooms across 4 sharded Gatekeeper bridges.
 
 Modes:
   --bench      Run 7-scenario scale, 3-strike, failover & Fallacies benchmark (CSV + HTML).
-  --live       Run real 14 Dec UNO Q dashboard (`/` + `/sim`) fed by virtual ESP-NOW rooms.
-  --self-test  Verify all 7 benchmarks + live 14 Dec UI/admission/commands/failover/history.
+  --live       Run real V2 UNO Q dashboard (`/` + `/sim`) fed by virtual ESP-NOW rooms.
+  --self-test  Verify all 7 benchmarks + live V2 UI/admission/commands/failover/history.
 """
 from __future__ import annotations
 
@@ -50,8 +50,7 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import ProxyHandler, Request as UrlRequest, build_opener
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-HANDOFF_ROOT = REPO_ROOT / "ELEC520-Team-Handoff-2026-12-14"
-APP_ROOT = HANDOFF_ROOT / "display" / "AetherDashboardApp"
+APP_ROOT = REPO_ROOT / "targets" / "H01" / "AetherDashboardApp"
 APP_PY_DIR = APP_ROOT / "python"
 APP_ASSETS_DIR = APP_ROOT / "assets"
 
@@ -63,14 +62,13 @@ from admission import (  # noqa: E402
     DOMAIN as ADMISSION_DOMAIN,
     HELLO as ADMISSION_HELLO,
     Provision,
-    ROOM_IDS,
     TRANSCRIPT as ADMISSION_TRANSCRIPT,
     _tag as admission_tag,
 )
 from history_store import decode_history, store_history  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# 1. M15 Serial Framing & 14 Dec Bridge/Peer Constants
+# 1. M15 Serial Framing & V2 Bridge/Peer Constants
 # ---------------------------------------------------------------------------
 LINK_VERSION = 1
 MAX_PAYLOAD = 256
@@ -86,7 +84,7 @@ T_ADMISSION_TX = 0xA3
 T_HISTORY_ACK, T_VERIFIED_POLICY = 0xA4, 0xA5
 T_VERIFIED_COMMAND = 0xA6
 
-# PeerLink wire kinds (firmware/include/network_record.h)
+# PeerLink wire kinds (targets/common/network_record.h)
 KIND_ANNOUNCE = 0
 KIND_ENV_READING = 1
 KIND_ROOM_STATE = 2
@@ -241,7 +239,7 @@ def make_node_mac(node_id: int) -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# 2. 14 Dec Production Crypto & Wire Helpers (peer_link.cpp + admission + history)
+# 2. V2 Production Crypto & Wire Helpers (peer_link.cpp + admission + history)
 # ---------------------------------------------------------------------------
 PEER_HDR = struct.Struct(">BBBHHQQI")  # 27 bytes
 PEER_TAG_SIZE = 16
@@ -283,7 +281,7 @@ class PeerLinkPeer:
 
 
 class PeerLinkEngine:
-    """Faithful Python mirror of firmware/src/peer_link.cpp (HMAC-SHA256-128 + boot/seq guard)."""
+    """Faithful Python mirror of targets/common/peer_link.cpp (HMAC-SHA256-128 + boot/seq guard)."""
 
     def __init__(self, local_id: int, boot_id: int, local_mac: bytes) -> None:
         self.local_id = local_id
@@ -475,7 +473,7 @@ class UartPipe:
 
 
 class VirtualCluster:
-    """Thread-safe multi-shard Bridge + VirtualNode pool using real 14 Dec HMAC-SHA256 & Admission."""
+    """Thread-safe multi-shard Bridge + VirtualNode pool using real V2 HMAC-SHA256 & Admission."""
 
     def __init__(self, num_gateways: int = 1, seed: int = 520) -> None:
         if num_gateways < 1:
@@ -703,35 +701,30 @@ class VirtualCluster:
             raise ValueError("count must be >= 3 to include flagship nodes 257, 258, 259")
         with self.lock:
             created = [self._create_node_locked(fid, 0) for fid in FLAGSHIP_IDS]
-            next_id = 301
-            per_shard_cap = math.ceil(max(1, count) / len(self.shards))
-            while len(created) < count:
-                best_shard = min(
-                    self.shards,
-                    key=lambda sh: sum(1 for n in self.nodes.values() if n.shard_idx == sh.shard_idx),
-                )
-                if sum(1 for n in self.nodes.values() if n.shard_idx == best_shard.shard_idx) >= max(255, per_shard_cap) and len(self.shards) > 1:
-                    pass
-                created.append(self._create_node_locked(next_id, best_shard.shard_idx))
-                next_id += 1
+            created.extend(self._add_balanced_locked(count - len(created)))
             self._rebuild_spatial_mesh_locked()
             return created
 
+    def _add_balanced_locked(self, count: int) -> List[VirtualNode]:
+        # Count once per batch. Preserve lowest-index tie breaking and the reserved IDs.
+        loads = [0] * len(self.shards)
+        next_id = 301
+        for node in self.nodes.values():
+            loads[node.shard_idx] += 1
+            next_id = max(next_id, node.node_id + 1)
+        created = []
+        for nid in range(next_id, next_id + count):
+            index = loads.index(min(loads))
+            created.append(self._create_node_locked(nid, index))
+            loads[index] += 1
+        return created
+
     def add_nodes(self, count: int) -> List[VirtualNode]:
-        created: List[VirtualNode] = []
         with self.lock:
-            existing_non_flag = [nid for nid in self.nodes if nid >= 301]
-            next_id = max(existing_non_flag, default=300) + 1
-            for _ in range(max(0, count)):
-                best_shard = min(
-                    self.shards,
-                    key=lambda sh: sum(1 for n in self.nodes.values() if n.shard_idx == sh.shard_idx),
-                )
-                created.append(self._create_node_locked(next_id, best_shard.shard_idx))
-                next_id += 1
+            created = self._add_balanced_locked(count)
             if created:
                 self._rebuild_spatial_mesh_locked()
-        return created
+            return created
 
     def admit_node(
         self,
@@ -847,7 +840,7 @@ class VirtualCluster:
             w_deg = node.resources[2].value
             l_sv = node.resources[1].sv
             w_sv = node.resources[2].sv
-            return KIND_ROOM_STATE, struct.pack(">BHIII", l_bit, w_deg, l_sv, w_sv, int(time.monotonic() * 1000) & 0xFFFFFFFF)
+            return KIND_ROOM_STATE, struct.pack(">BHIII", l_bit | 2, w_deg, l_sv, w_sv, int(time.monotonic() * 1000) & 0xFFFFFFFF)
         t_v = node.resources[1].value
         l_v = node.resources[2].value
         h_v = node.resources[3].value
@@ -1272,17 +1265,17 @@ class VirtualCluster:
                 if not self.g01_online or node is None or node.blocked or not node.joined:
                     res_p = struct.pack(">HQ", nid, node.boot_id if node else 0) + cmd_id + struct.pack(">HiI", ST_REJECTED_AUTH, 0, 0) + _str8("gateway or node offline")
                     outbound.append((T_VERIFIED_RESULT, bridge_packet(self.bridge_key, b"result", res_p)))
-                elif nid == 259 or res_num != 1 or action_code != 1:
+                elif nid not in (257, 258) or res_num not in (1, 2) or action_code != 1 or _lease:
                     res_p = struct.pack(">HQ", nid, node.boot_id) + cmd_id + struct.pack(">HiI", ST_UNSUPPORTED, 0, 0) + _str8("unsupported")
                     outbound.append((T_VERIFIED_RESULT, bridge_packet(self.bridge_key, b"result", res_p)))
-                elif node.boot_id != exp_boot or node.resources[1].sv != exp_sv:
-                    res_p = struct.pack(">HQ", nid, node.boot_id) + cmd_id + struct.pack(">HiI", ST_REJECTED_STALE, 0, node.resources[1].sv) + _str8("stale")
+                elif node.boot_id != exp_boot or node.resources[res_num].sv != exp_sv:
+                    res_p = struct.pack(">HQ", nid, node.boot_id) + cmd_id + struct.pack(">HiI", ST_REJECTED_STALE, 0, node.resources[res_num].sv) + _str8("stale")
                     outbound.append((T_VERIFIED_RESULT, bridge_packet(self.bridge_key, b"result", res_p)))
                 else:
                     shard = self.shards[node.shard_idx]
-                    res = node.resources[1]
-                    val = 10000 if value >= 5000 else 0
-                    cmd_wire = cmd_id + struct.pack(">HHHiQIII", nid, 1, 1, val, node.boot_id, res.sv, 0, 10000)
+                    res = node.resources[res_num]
+                    val = value
+                    cmd_wire = cmd_id + struct.pack(">HHHiQIII", nid, res_num, 1, val, node.boot_id, res.sv, 0, 10000)
                     sealed_cmd = shard.link.seal(nid, KIND_LIGHT_CMD, cmd_wire)
                     node.link.open(shard.mac, sealed_cmd)
                     res.value = val
@@ -1296,18 +1289,18 @@ class VirtualCluster:
                         "dir": "G01 -> NODE",
                         "node_id": nid,
                         "shard": f"G0{node.shard_idx + 1}",
-                        "msg_type": "LIGHT_CMD (HMAC-SHA256-128)",
+                        "msg_type": "ROOM_CMD (HMAC-SHA256-128)",
                         "key8": "256-bit",
                         "len_bytes": len(sealed_cmd),
                         "raw_hex": sealed_cmd.hex(),
-                        "desc": f"light={val // 100}% sv={res.sv}",
+                        "desc": f"resource={res_num} value={val} sv={res.sv}",
                     }
                     vr_body = struct.pack(">HQ", nid, node.boot_id) + ack_wire
                     outbound.append((T_VERIFIED_RESULT, bridge_packet(self.bridge_key, b"result", vr_body)))
-                    l_bit = 1 if val >= 5000 else 0
-                    tel_body = struct.pack(">HQIBBHII", nid, node.boot_id, node.link.tx_seq, KIND_ROOM_STATE, l_bit, node.resources[2].value, res.sv, node.resources[2].sv)
+                    l_bit = int(node.resources[1].value >= 5000)
+                    tel_body = struct.pack(">HQIBBHII", nid, node.boot_id, node.link.tx_seq, KIND_ROOM_STATE, l_bit | 2, node.resources[2].value, node.resources[1].sv, node.resources[2].sv)
                     outbound.append((T_VERIFIED_TELEMETRY, bridge_packet(self.bridge_key, b"telemetry", tel_body)))
-                    ui_events.append(("command", nid, node.shard_idx, f"Verified HMAC light={val // 100}% on Rm {nid}"))
+                    ui_events.append(("command", nid, node.shard_idx, f"Verified HMAC resource={res_num} value={val} on Rm {nid}"))
 
             elif rtype == T_COMMAND and len(payload) == 46:
                 cmd_id_hex = payload[:16].hex()
@@ -1639,7 +1632,7 @@ def _write_report(out_dir: Path, rows: List[Dict[str, Any]]) -> Tuple[Path, Path
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ELEC520 14 Dec Scale, HMAC-SHA256 &amp; N03 Failover Report</title>
+<title>ELEC520 V2 Scale, HMAC-SHA256 &amp; N03 Failover Report</title>
 <style>
   :root{{color-scheme:light dark}}
   body{{font-family:system-ui,-apple-system,sans-serif;max-width:1120px;margin:2rem auto;padding:0 1rem;line-height:1.45}}
@@ -1650,8 +1643,8 @@ def _write_report(out_dir: Path, rows: List[Dict[str, Any]]) -> Tuple[Path, Path
 </style>
 </head>
 <body>
-<h1>ELEC520 Scale &amp; 14 Dec Security Simulation Report</h1>
-<p>Runs real 14 Dec <code>admission.py</code>, <code>history_store.py</code>, and <code>PeerLink</code> HMAC-SHA256-128 across 200–1,000 rooms.</p>
+<h1>ELEC520 Scale &amp; V2 Security Simulation Report</h1>
+<p>Runs real V2 <code>admission.py</code>, <code>history_store.py</code>, and <code>PeerLink</code> HMAC-SHA256-128 across 200–1,000 rooms.</p>
 <div class="card"><h2>1. Scenarios</h2>
 <table><thead><tr><th>Scenario</th><th>GWs</th><th>Joined</th><th>Loss</th><th>Latency (p50/p95/p99)</th><th>UART</th><th>AtkBlk</th><th>Reb/Hist</th><th>Rev</th><th>Result</th></tr></thead><tbody>{''.join(trs)}</tbody></table></div>
 <div class="card"><h2>2. Scale &amp; Attack Blocking</h2>{_svg_bar_chart(rows)}</div>
@@ -1692,10 +1685,11 @@ def run_benchmark(out_dir: Path, seed: int = 520, quiet: bool = False) -> List[D
 
 
 # ---------------------------------------------------------------------------
-# 5. Live Interactive 14 Dec UNO Q Dashboard Server (--live)
+# 5. Live Interactive V2 UNO Q Dashboard Server (--live)
 # ---------------------------------------------------------------------------
 class _ShimRequest:
     def __init__(self, body: bytes) -> None:
+        self.headers = {"content-type": "application/json"}
         self._body = body
 
     async def json(self) -> Any:
@@ -1712,7 +1706,7 @@ class _ShimJSONResponse:
 
 
 class LiveDashboardHost:
-    """Hosts unmodified 14 Dec display/AetherDashboardApp/python/main.py + SQLite history."""
+    """Hosts unmodified V2 targets/H01/AetherDashboardApp/python/main.py + SQLite history."""
 
     def __init__(
         self,
@@ -1739,7 +1733,7 @@ class LiveDashboardHost:
         self.routes: List[Tuple[str, re.Pattern[str], List[str], Callable[..., Any]]] = []
         self.gw_rx_cb: Optional[Callable[[str], None]] = None
         self.user_loop: Optional[Callable[[], None]] = None
-        self.tmp_dir = tempfile.mkdtemp(prefix="aether_sim14_")
+        self.tmp_dir = tempfile.mkdtemp(prefix="aether_sim_v2_")
         self.server: Optional[ThreadingHTTPServer] = None
         self.threads: List[threading.Thread] = []
         self.main_mod: Any = None
@@ -1886,8 +1880,6 @@ class LiveDashboardHost:
             cb(frame.hex())
 
     def _install_shims_and_import_main(self) -> None:
-        app_data_dir = APP_ROOT / "data"
-        existed_before = app_data_dir.exists()
         host_ref = self
 
         # Provision temporary H01 secrets in self.tmp_dir for real admission + bridge HMAC
@@ -1974,33 +1966,23 @@ class LiveDashboardHost:
         })
 
         main_path = APP_PY_DIR / "main.py"
-        spec = importlib.util.spec_from_file_location("aether_unoq_14dec", str(main_path))
+        spec = importlib.util.spec_from_file_location("aether_unoq_v2", str(main_path))
         assert spec and spec.loader
         mod = importlib.util.module_from_spec(spec)
+        # Keep startup, worker threads and history away from any live dashboard data.
+        mod.__file__ = os.path.join(self.tmp_dir, "python", "main.py")
         spec.loader.exec_module(mod)
 
-        mod.DATA_DIR = self.tmp_dir
-        mod.REGISTRY_FILE = os.path.join(self.tmp_dir, "registry.json")
-        mod.HISTORY_FILE = os.path.join(self.tmp_dir, "bridge_history.sqlite3")
-        with mod.lock:
-            mod.registry = {"revision": 0, "nodes": {}, "blocked": [], "strikes": {}}
-            mod.nodes.clear()
-            mod.last_telemetry.clear()
-            mod.commands.clear()
-            mod.events.clear()
         self.main_mod = mod
-
-        if not existed_before and app_data_dir.exists():
-            try:
-                app_data_dir.rmdir()
-            except OSError:
-                pass
 
     def _start_http(self) -> None:
         host_ref = self
         static_assets = {
             "/": ("index.html", "text/html; charset=utf-8"),
             "/index.html": ("index.html", "text/html; charset=utf-8"),
+            "/theme.js": ("theme.js", "application/javascript; charset=utf-8"),
+            "/packets.js": ("packets.js", "application/javascript; charset=utf-8"),
+            "/packets.css": ("packets.css", "text/css; charset=utf-8"),
             "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
             "/dashboard.js": ("dashboard.js", "application/javascript; charset=utf-8"),
             "/controller.js": ("controller.js", "application/javascript; charset=utf-8"),
@@ -2131,7 +2113,7 @@ class LiveDashboardHost:
                 raw = struct.pack(">HQIBBihH", node.node_id, node.boot_id, max(1, node.link.tx_seq), KIND_ENV_READING, 3, t, h, s)
             else:
                 l_bit = 1 if node.resources[1].value >= 5000 else 0
-                raw = struct.pack(">HQIBBHII", node.node_id, node.boot_id, max(1, node.link.tx_seq), KIND_ROOM_STATE, l_bit, node.resources[2].value, node.resources[1].sv, node.resources[2].sv)
+                raw = struct.pack(">HQIBBHII", node.node_id, node.boot_id, max(1, node.link.tx_seq), KIND_ROOM_STATE, l_bit | 2, node.resources[2].value, node.resources[1].sv, node.resources[2].sv)
             self._emit_to_dashboard(frame_m15(T_VERIFIED_TELEMETRY, bridge_packet(self.cluster.bridge_key, b"telemetry", raw), self.cluster.next_seq()))
             return
 
@@ -2272,6 +2254,14 @@ class LiveDashboardHost:
                 self.main_mod.admission._pending.pop(node_id, None)
 
         for attempt in range(1, 4):
+            # This isolated scenario models an operator reviewing each earlier failure.
+            app = self.main_mod
+            with app.lock:
+                pending = app.registry["pending_joins"].get(app.join_identity(node_id, node.mac))
+            if pending:
+                review = _ShimRequest(json.dumps({"review": pending["review"], "approve": True}).encode())
+                if asyncio.run(app.api_review_join(review)) != {"retry_approved": True}:
+                    raise RuntimeError("Virtual operator could not approve retry")
             nonce = self.rng.randrange(1000, 2**62)
             hello_rec = b"\x01" + ADMISSION_HELLO.pack(node_id, node.boot_id, nonce)
             with self.cluster.lock:
@@ -2741,7 +2731,7 @@ def _http_json(url: str, payload: Optional[Dict[str, Any]] = None) -> Tuple[int,
 
 def run_self_test() -> int:
     # A. 7-scenario benchmark verification
-    tmp_bench = Path(tempfile.mkdtemp(prefix="aether_bench14_"))
+    tmp_bench = Path(tempfile.mkdtemp(prefix="aether_bench_v2_"))
     try:
         rows = run_benchmark(tmp_bench, seed=520, quiet=True)
         by_name = {r["scenario"]: r for r in rows}
@@ -2755,14 +2745,14 @@ def run_self_test() -> int:
     finally:
         shutil.rmtree(tmp_bench, ignore_errors=True)
 
-    # B. Live 14 Dec UNO Q dashboard + Flagship (257, 258, 259) + Scaled 200 nodes
+    # B. Live V2 UNO Q dashboard + Flagship (257, 258, 259) + Scaled 200 nodes
     host = LiveDashboardHost(nodes_count=200, wave_size=50, wave_delay=0.0, attacks=True, port=0)
     try:
         port = host.start()
         assert host.ready_event.wait(timeout=18), "Timed out waiting for 200 rooms"
         base = f"http://127.0.0.1:{port}"
 
-        for asset in ("/", "/dashboard.css", "/dashboard.js", "/controller.js", "/model.js", "/pages.js"):
+        for asset in ("/", "/theme.js", "/packets.js", "/packets.css", "/dashboard.css", "/dashboard.js", "/controller.js", "/model.js", "/pages.js"):
             with _NO_PROXY_OPENER.open(base + asset, timeout=5) as resp:
                 assert resp.status == 200
         code, snap = _http_json(base + "/api/v1/snapshot")
@@ -2771,7 +2761,7 @@ def run_self_test() -> int:
         r257 = next(r for r in snap["rooms"] if r["node_id"] == 257)
         r259 = next(r for r in snap["rooms"] if r["node_id"] == 259)
         assert r257["authenticated_relay"] is True and r259["authenticated_relay"] is True
-        print("[PASS] 14 Dec UNO Q UI + Snapshot API loaded 200 rooms (flagship 257/258/259 authenticated)")
+        print("[PASS] V2 UNO Q UI + Snapshot API loaded 200 rooms (flagship 257/258/259 authenticated)")
 
         # Signed T_VERIFIED_COMMAND (light = 10000, lease_ms = 0) on N01 (257)
         cmd_id = "ab" * 16
@@ -2797,10 +2787,34 @@ def run_self_test() -> int:
         assert final_cmd and final_cmd["status"] == "APPLIED" and final_cmd["applied_value"] == 10000
         print("[PASS] Signed T_VERIFIED_COMMAND -> PeerLink HMAC -> T_VERIFIED_RESULT (APPLIED=10000)")
 
+        for nid in (257, 258):
+            room = next(r for r in snap["rooms"] if r["node_id"] == nid)
+            cover = next(r for r in room["resources"] if r["kind"] == "cover")
+            assert cover["access"] == "RW" and (cover["min"], cover["max"]) == (15, 75)
+            cid = f"{nid:032x}"
+            code, result = _http_json(base + "/api/v1/commands", {
+                "command_id": cid, "resource_id": cover["resource_id"], "action": "SET",
+                "value": 45, "lease_ms": 0, "ttl_ms": 5000,
+                "expected_owner_boot_id": cover["owner_boot_id"],
+                "expected_state_version": cover["state_version"],
+            })
+            assert code == 202
+            for _ in range(40):
+                time.sleep(0.05)
+                _, result = _http_json(base + "/api/v1/commands/" + cid)
+                if result["status"] != "QUEUED":
+                    break
+            assert result["status"] == "APPLIED" and result["applied_value"] == 45
+        print("[PASS] Signed window commands on both WROOM nodes")
+
         # Real 3-strike permanent auto-block on N02 (258) -> operator approve
         _, st_res = _http_json(base + "/sim/api/action", {"action": "three_strike", "node_id": 258})
         assert st_res["blocked"] is True and st_res["strike_blocked"] >= 1
         assert 258 in host.main_mod.registry["blocked"]
+        _, health = _http_json(base + "/api/v1/health")
+        held = next(item for item in health["pending_joins"] if item["node"] == 258)
+        _, retry = _http_json(base + "/api/v1/admin/joins/approve", {"review": held["review"], "approve": True})
+        assert retry["retry_approved"] and 258 in host.main_mod.registry["blocked"]
         _http_json(base + "/api/v1/admin/nodes/258/approve", {"node_id": 258, "label": "N02 · Room B"})
         assert 258 not in host.main_mod.registry["blocked"]
         print("[PASS] Real 3-strike HMAC bad-proof block on N02 (258) -> operator approve")
@@ -2845,10 +2859,10 @@ def run_self_test() -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="ELEC520 14 Dec Scale Simulator & Live Dashboard Host")
+    parser = argparse.ArgumentParser(description="ELEC520 V2 Scale Simulator & Live Dashboard Host")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bench", action="store_true", help="Run 7-scenario scale benchmark (default)")
-    mode.add_argument("--live", action="store_true", help="Run 14 Dec UNO Q dashboard + /sim visualizer")
+    mode.add_argument("--live", action="store_true", help="Run V2 UNO Q dashboard + /sim visualizer")
     mode.add_argument("--self-test", action="store_true", help="Run automated verification")
     parser.add_argument("--nodes", type=int, default=200, help="Virtual rooms in --live mode (default 200)")
     parser.add_argument("--gateways", type=int, default=1, help="Bridge shards in --live mode (default 1)")
@@ -2876,8 +2890,8 @@ def main() -> int:
             seed=args.seed,
         )
         port = srv.start()
-        print(f"AETHER 14 Dec Simulator: http://{args.host}:{port}/sim")
-        print(f"AETHER 14 Dec UNO Q UI:  http://{args.host}:{port}/  ({args.nodes} nodes, {srv.gateways} shard(s))")
+        print(f"AETHER V2 Simulator: http://{args.host}:{port}/sim")
+        print(f"AETHER V2 UNO Q UI:  http://{args.host}:{port}/  ({args.nodes} nodes, {srv.gateways} shard(s))")
         print("Press Ctrl+C to stop.")
         try:
             while True:

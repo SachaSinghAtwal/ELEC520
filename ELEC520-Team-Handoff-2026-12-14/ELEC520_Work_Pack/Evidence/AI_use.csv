@@ -1,5 +1,0 @@
-date,contributor,tool,task,assistance_received,student_decision,verification,evidence,official_declaration_category
-2026-12-13,Codex,OpenAI Codex,Rebuild baseline and interface audit,Recorded repository state and drafted interface and bench handover notes,Pending student review,Compared 5aceca3 with ce5ee49 and checked existing targets,docs/REBUILD_HANDOVER.md,
-2026-12-13,Codex,OpenAI Codex,Implementation support,Drafted shared local C++ state and Python retention reference,Pending student review,Accelerated history tests and room behavior checks,tests/protocol/test_history.py,
-2026-12-13,Codex,OpenAI Codex,Verification support,Added UART regression and virtual loss scenarios and ran PlatformIO compile probes,Pending student review,Ten Python cases and legacy vectors and six C++ suites passed with separate firmware compile failures,Evidence/Test_runs.csv,
-2026-12-13,Codex,OpenAI Codex,Continued ESP rebuild,Prepared replacement Arduino toolchain and room firmware and a bounded HMAC admission authority,Pending student review,Four admission cases plus unchanged dashboard regression and original G01 self-test owner regression,Evidence/Test_runs.csv,

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and distribute ELEC520 production keys across all 7 devices.
-
-Creates/updates `targets/keys/master_key_list.json` and writes least-privilege
-`device_keys.h` files into each ESP32 target folder, H01's `admission_roster.json`
-and `bridge_key.txt`, and `AetherDashboardApp_Final.zip`.
-"""
+"""Prepare private firmware headers and an importable UNO Q bundle."""
 
 import argparse
 import hashlib
@@ -17,44 +12,40 @@ import zipfile
 
 KEYS_DIR = Path(__file__).resolve().parent
 TARGETS_DIR = KEYS_DIR.parent
-MASTER_FILE = KEYS_DIR / "master_key_list.json"
+ROOT = TARGETS_DIR.parent
+MASTER_FILE = ROOT / "secrets_local" / "master_key_list.json"
+BUILD = ROOT / "build"
 H01_DIR = TARGETS_DIR / "H01"
 H01_APP_DIR = H01_DIR / "AetherDashboardApp"
 
 DEFAULT_DEVICES = {
     "G01": {
         "node_id": 1,
-        "folder": "G01",
         "mac": "b4:3a:45:8a:93:cc",
         "mac_verified": True,
     },
     "N01": {
         "node_id": 257,
-        "folder": "N01",
         "mac": "d4:8c:49:56:e9:0c",
         "mac_verified": True,
     },
     "N02": {
         "node_id": 258,
-        "folder": "N02",
         "mac": "02:52:00:00:01:02",
         "mac_verified": False,
     },
     "N03": {
         "node_id": 259,
-        "folder": "N03",
         "mac": "98:a3:16:8f:ca:88",
         "mac_verified": True,
     },
     "N04": {
         "node_id": 260,
-        "folder": "N04",
         "mac": "b4:3a:45:8a:a2:24",
         "mac_verified": True,
     },
     "N05": {
         "node_id": 261,
-        "folder": "N05",
         "mac": "b4:3a:45:8a:8b:fc",
         "mac_verified": True,
     },
@@ -153,8 +144,12 @@ def generate_master() -> dict:
 
 
 def validate_master(master: dict) -> None:
+    if set(master["devices"]) != set(DEFAULT_DEVICES) or set(master["pair_keys"]) != {link[0] for link in PAIR_LINKS}:
+        raise ValueError("Unexpected devices or links in master file")
     macs = []
     for name, dev in master["devices"].items():
+        if dev["node_id"] != DEFAULT_DEVICES[name]["node_id"]:
+            raise ValueError(f"Wrong node ID for {name}")
         norm = normalize_mac(dev["mac"])
         dev["mac"] = norm
         macs.append((name, norm))
@@ -164,10 +159,13 @@ def validate_master(master: dict) -> None:
 
     secrets_list = [master["pmk"], master["bridge_key"]]
     for dev in master["devices"].values():
-        if "join_key" in dev:
+        if dev["node_id"] != 1:
             secrets_list.append(dev["join_key"])
     secrets_list.extend(master["pair_keys"].values())
-    if len(set(secrets_list)) != len(secrets_list):
+    raw = [bytes.fromhex(key) for key in secrets_list]
+    if any(not any(key) or len(key) != (32 if i else 16) for i, key in enumerate(raw)):
+        raise ValueError("Invalid key length or zero key")
+    if len(set(raw)) != len(raw):
         raise ValueError("Duplicate cryptographic key detected in master_key_list.json")
 
 
@@ -189,7 +187,7 @@ def peers_for_device(master: dict, dev_name: str) -> list[tuple[str, int, str, s
 
 def write_device_header(master: dict, dev_name: str) -> Path:
     dev = master["devices"][dev_name]
-    out_path = TARGETS_DIR / DEFAULT_DEVICES[dev_name]["folder"] / "device_keys.h"
+    out_path = BUILD / "keys" / dev_name / "device_keys.h"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     peers = peers_for_device(master, dev_name)
 
@@ -256,7 +254,9 @@ def write_device_header(master: dict, dev_name: str) -> Path:
         "",
     ])
 
-    out_path.write_text("\n".join(lines), encoding="utf-8")
+    text = "\n".join(lines)
+    if not out_path.exists() or out_path.read_text(encoding="utf-8") != text:
+        out_path.write_text(text, encoding="utf-8")
     return out_path
 
 
@@ -274,25 +274,36 @@ def write_h01_outputs(master: dict) -> Path:
     roster_text = json.dumps(roster, indent=2) + "\n"
     bridge_text = master["bridge_key"] + "\n"
 
-    for dir_path, roster_name, bridge_name in [
-        (KEYS_DIR, "arduino_admission_roster.json", "arduino_bridge_key.txt"),
-        (H01_DIR / "keys", "admission_roster.json", "bridge_key.txt"),
-        (H01_APP_DIR / "keys", "admission_roster.json", "bridge_key.txt"),
-    ]:
-        dir_path.mkdir(parents=True, exist_ok=True)
-        (dir_path / roster_name).write_text(roster_text, encoding="utf-8")
-        (dir_path / bridge_name).write_text(bridge_text, encoding="utf-8")
-
-    zip_path = H01_DIR / "AetherDashboardApp_Final.zip"
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for file_path in sorted(H01_APP_DIR.rglob("*")):
-            if not file_path.is_file():
-                continue
-            if "__pycache__" in file_path.parts or file_path.suffix == ".pyc":
-                continue
-            rel = file_path.relative_to(H01_APP_DIR).as_posix()
-            zf.write(file_path, rel)
+    # Include only deployment files. Never package runtime databases or local backups.
+    BUILD.mkdir(parents=True, exist_ok=True)
+    zip_path = BUILD / "AetherDashboardApp_Final.zip"
+    tmp = zip_path.with_suffix(".tmp")
+    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for pattern in ("app.yaml", "assets/*.js", "assets/*.html", "assets/*.css",
+                        "python/*.py", "sketch/sketch.ino", "sketch/sketch.yaml"):
+            for path in sorted(H01_APP_DIR.glob(pattern)):
+                zf.write(path, path.relative_to(H01_APP_DIR).as_posix())
+        zf.writestr("keys/admission_roster.json", roster_text)
+        zf.writestr("keys/bridge_key.txt", bridge_text)
+    tmp.replace(zip_path)
     return zip_path
+
+
+def export_sketch(header: Path) -> None:
+    """Export one self-contained sketch for Arduino IDE/CLI outside the source tree."""
+    name = header.parent.name
+    profile = {"N01": "wroom", "N02": "wroom", "N04": "demo", "N05": "demo"}.get(name, name)
+    folders = ["common", profile]
+    if name != "G01":
+        folders.append("room")
+    with zipfile.ZipFile(BUILD / f"{name}.zip", "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        # Keep setup/loop in C++ to avoid Arduino's automatic prototype generation.
+        archive.writestr(f"{name}/{name}.ino", "// Entry points are defined in main.cpp.\n")
+        archive.write(header, f"{name}/device_keys.h")
+        for folder in folders:
+            for path in sorted((TARGETS_DIR / folder).iterdir()):
+                if path.suffix in {".cpp", ".h"} and path.name != "device_keys.h":
+                    archive.write(path, f"{name}/{path.name}")
 
 
 def resolve_device_name(token: str) -> str:
@@ -319,13 +330,16 @@ def main() -> int:
         action="store_true",
         help="Regenerate all cryptographic keys while keeping existing MAC addresses",
     )
+    parser.add_argument("--init", action="store_true", help="Create a new, independent network")
+    parser.add_argument("--arduino", action="store_true", help="Also export Arduino sketch ZIPs under build/")
     args = parser.parse_args()
+    if args.init and (MASTER_FILE.exists() or args.rotate_all):
+        parser.error("--init requires an empty private directory and cannot rotate keys")
+    if not MASTER_FILE.exists() and not args.init:
+        parser.error(f"Restore {MASTER_FILE} or explicitly use --init for a new network")
 
     if MASTER_FILE.exists() and not args.rotate_all:
         master = json.loads(MASTER_FILE.read_text(encoding="utf-8"))
-        for name, meta in DEFAULT_DEVICES.items():
-            if name in master.get("devices", {}):
-                master["devices"][name]["folder"] = meta["folder"]
     else:
         old_macs = {}
         if MASTER_FILE.exists():
@@ -351,14 +365,19 @@ def main() -> int:
     validate_master(master)
     master["key_generation"] = f"0x{compute_key_generation(master):08x}"
     MASTER_FILE.parent.mkdir(parents=True, exist_ok=True)
-    MASTER_FILE.write_text(json.dumps(master, indent=2) + "\n", encoding="utf-8")
+    if args.init or args.rotate_all or args.set_mac:
+        tmp = MASTER_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(master, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(MASTER_FILE)
 
     headers = [write_device_header(master, name) for name in DEFAULT_DEVICES]
     zip_path = write_h01_outputs(master)
 
-    print(f"Master key list saved: {MASTER_FILE}")
+    print(f"Private master: {MASTER_FILE}")
     for h in headers:
-        print(f"Wrote key header: {h}")
+        print(f"Key header: {h}")
+        if args.arduino:
+            export_sketch(h)
     print(f"Wrote H01 bundle: {zip_path}")
     for name, dev in master["devices"].items():
         status = "VERIFIED" if dev.get("mac_verified") else "PLACEHOLDER"

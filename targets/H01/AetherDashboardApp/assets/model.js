@@ -45,12 +45,16 @@ export function addReading(id, value, timestamp, now = Date.now()) {
   while (series[0]?.time < now - 86400000) series.shift();
 }
 
+const sensorKinds = new Set(measurements.map(item => item.kind));
 export function recordReadings(now = Date.now()) {
-  const sensors = allResources().filter(({ resource }) => measurements.some(item => item.kind === resource.kind));
-  const active = new Set(sensors.map(({ resource }) => resource.resource_id));
-  for (const id of state.history.keys()) if (!active.has(id)) state.history.delete(id);
-  for (const { room, resource } of sensors) {
-    if (!fresh(room, resource) || !Number.isFinite(resource.age_ms)) continue;
-    addReading(resource.resource_id, scaled(resource), now - resource.age_ms, now);
+  const active = new Set();
+  for (const room of state.rooms) {
+    for (const resource of room.resources) {
+      if (!sensorKinds.has(resource.kind)) continue;
+      active.add(resource.resource_id);
+      if (!fresh(room, resource) || !Number.isFinite(resource.age_ms)) continue;
+      addReading(resource.resource_id, scaled(resource), now - resource.age_ms, now);
+    }
   }
+  for (const id of state.history.keys()) if (!active.has(id)) state.history.delete(id);
 }

@@ -1,9 +1,0 @@
-# Room history
-
-The room loop owns one RoomHistory. Initialise with the node ID, boot ID, current millis() and channel count. Call sample once per local acquisition with stable channel order and a bit mask for valid readings. WROOM uses light and window. N03 uses temperature, humidity and raw soil. A missing or invalid channel contributes no count or sum. The latest valid value, latest acquisition validity mask and latest acquisition offset distinguish carried values from a fresh valid sample. Call event for timestamped observations such as a button press or resulting state change. The tick method closes idle windows and emits explicit empty windows. It extends the 32-bit clock across wrap and requires at least one call per 49.7 days.
-
-Windows reserve 180 entries or 30 minutes of completed ten-second windows. Events reserve 64 separate entries. Overflow retains the most recent entries. The drops() method reports counts and the first and last dropped uptime and last dropped sequence for each kind. Those uptime bounds can span successfully delivered records. Sequence IDs are allocated once per boot across both rings and are unique until the 32-bit space is exhausted. Restart recording only with a new boot identity.
-
-The oldest() method returns an immutable snapshot. Retry it while waiting for the authenticated durable H01 storage acknowledgement. The acknowledge() method accepts only the pending oldest (node, boot, sequence) and removes that entry. Expiry due to overflow makes a stale acknowledgement harmless. Serialize named fields using the application wire format. The C++ object layout and separate changing drop counters are unsuitable as a record encoding. The component never applies commands. A full power loss clears the RAM history.
-
-The code uses fixed storage and no allocation or I/O. The linked firmware map provides per-target static RAM use. The host test prints sizeof(RoomHistory) as an independent check.

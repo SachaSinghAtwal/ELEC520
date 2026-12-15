@@ -10,12 +10,10 @@ What this file does
   bytes to Python as hex with Bridge.notify("gw_rx", hex) and writes what
   Python sends with Bridge.call("gw_tx", hex).
 
-UART framing is Member 1's M15 serial_link format (COMMS/components/serial_link,
-home::serial): COBS frames ended by 0x00; decoded envelope (big-endian)
+G01 uses M15 framing (targets/G01/m15_serial.cpp). Each COBS frame ends in
+0x00 and contains the following big-endian envelope
 version u8=1 | type u8 | length u16 | seq u32 | payload <= 256 | CRC32C u32.
-Record payloads are explicit big-endian fields; the type codes and layouts
-below must match components/unoq_link/src/unoq_link.cpp. Both are documented
-in the repository README ("UART record reference").
+The record layouts match targets/G01/main.cpp.
 
 The gateway verifies production radio telemetry before relaying it with a
 wired HMAC. H01 owns the admission roster and verifies proof of possession.
@@ -38,7 +36,7 @@ from fastapi.responses import JSONResponse
 from arduino.app_utils import App, Bridge, Logger
 from arduino.app_bricks.web_ui import WebUI
 from admission import ROOM_IDS, load_authority
-from history_store import decode_history, store_history
+from history_store import decode_history, store_batch
 
 logger = Logger("aether")
 
@@ -203,11 +201,11 @@ def save_registry():
 # --------------------------------------------------------------------------
 # UART link: UNO Q -> gateway
 # --------------------------------------------------------------------------
-# ---- M15 serial_link framing (must match components/serial_link) ----
+# ---- M15 serial_link framing (must match targets/G01/m15_serial.cpp) ----
 LINK_VERSION = 1
 MAX_PAYLOAD = 256
 
-# Record types (envelope `type`); must match components/unoq_link. Type 0x01 is
+# Record types (envelope `type`); must match targets/G01/main.cpp. Type 0x01 is
 # reserved by COMMS home::serial::wrapSealed for forwarded sealed frames.
 T_SEALED_FRAME = 0x01
 T_HELLO, T_GW_STATUS = 0x20, 0x21
@@ -452,8 +450,15 @@ def api_packets(since: int = 0):
         now = int(time.monotonic() * 1000)
         # Keep a short initial history. A slow client can explicitly detect gaps.
         cursor = since if 0 < since <= packet_id else max(0, packet_id - 80)
-        return {"stream": packet_stream, "next": packet_id, "now": now,
-                "events": [p for p in packet_log if p["id"] > cursor and now - p["ms"] < 30000]}
+        events = []
+        for packet in reversed(packet_log):
+            if packet["id"] <= cursor or now - packet["ms"] >= 30000:
+                break
+            events.append(packet)
+        events.reverse()
+        return {"stream": packet_stream, "next": packet_id, "now": now, "events": events}
+
+
 _tx_seq_lock = threading.Lock()
 
 
@@ -499,18 +504,20 @@ def queue_history(payload):
             link["history_drops"] += 1
 
 
-def commit_history(key, body):
+def commit_history_batch(records):
     with lock:
-        if not production_node_allowed(key[0]):
-            return
-    try:
-        store_history(HISTORY_FILE, key, body)
-    except (sqlite3.Error, ValueError):
-        with lock:
-            link["history_drops"] += 1
+        allowed = [(key, body) for key, body in records if production_node_allowed(key[0])]
+    if not allowed:
         return
+    try:
+        committed = store_batch(HISTORY_FILE, allowed)
+    except sqlite3.Error:
+        committed = []
     with lock:
-        if production_node_allowed(key[0]):
+        link["history_drops"] += len(allowed) - len(committed)
+        for key in committed:
+            if not production_node_allowed(key[0]):
+                continue
             payload = struct.pack(">HQI", key[0], int(key[1]), key[2])
             if send_record(T_HISTORY_ACK, payload + bridge_tag(b"storage", payload)):
                 link["history_acks"] += 1
@@ -518,7 +525,14 @@ def commit_history(key, body):
 
 def history_worker():
     while True:
-        commit_history(*history_queue.get())
+        # Drain an existing backlog without waiting for a batch to fill.
+        batch = [history_queue.get()]
+        for _ in range(15):
+            try:
+                batch.append(history_queue.get_nowait())
+            except queue.Empty:
+                break
+        commit_history_batch(batch)
 
 
 def tx_worker():

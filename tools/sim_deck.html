@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>AETHER · 14 Dec Distributed Scale, HMAC &amp; N03 Failover Sim</title>
+<title>AETHER · V2 Distributed Scale, HMAC &amp; N03 Failover Sim</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -221,7 +221,7 @@
 <body>
 <header class="topbar">
   <div class="brand-row">
-    <h1>AETHER · 14 DEC SCALE &amp; P2P SIM</h1>
+    <h1>AETHER · V2 SCALE &amp; P2P SIM</h1>
     <span class="pill ok" id="badge-mode">● COORD G01</span>
     <span class="pill" id="badge-scale">Connecting…</span>
     <span class="pill" id="badge-link">ESP-NOW LMK</span>
@@ -239,7 +239,7 @@
         <button type="button" id="btn-toggle-h01" class="warn">Kill / Restore H01 Host</button>
       </div>
     </div>
-    <a class="btn" href="/" target="_blank" rel="noopener">14 Dec Room UI (/) ↗</a>
+    <a class="btn" href="/" target="_blank" rel="noopener">V2 Room UI (/) ↗</a>
   </div>
 </header>
 
@@ -253,8 +253,8 @@
     <button type="button" data-step="6">6 · Kill G01 → N03 Failover</button>
   </div>
   <div class="story-box" id="story-box">
-    <strong id="story-title">Ready · 14 Dec Production Stack (H01 + G01 + N01/N02/N03 + Scaled Fleet)</strong>
-    <span id="story-body">Runs real 14 Dec HMAC-SHA256 admission (`admission.py`), SQLite history store (`history_store.py`), 3-strike blocking, N03 (259) failover, and closest-neighbor P2P mesh. Click any room or run steps 1–6.</span>
+    <strong id="story-title">Ready · V2 Production Stack (H01 + G01 + N01/N02/N03 + Scaled Fleet)</strong>
+    <span id="story-body">Runs real V2 HMAC-SHA256 admission (`admission.py`), SQLite history store (`history_store.py`), 3-strike blocking, N03 (259) failover, and closest-neighbor P2P mesh. Click any room or run steps 1–6.</span>
   </div>
 </section>
 
@@ -290,7 +290,7 @@
         <div class="kpi-sub">Admitted Verified Rooms</div>
         <div class="kpi-val" id="kpi-online">0 / 0</div>
         <div class="kpi-sub" id="kpi-shards">1 Bridge shard · 0 revoked</div>
-        <div class="kpi-why">14 Dec Security: 32-byte per-node secrets remove the 255 Simple8 limit; 4 bridges shard RF &amp; UART.</div>
+        <div class="kpi-why">V2 Security: 32-byte per-node secrets remove the 255 Simple8 limit; 4 bridges shard RF &amp; UART.</div>
       </div>
       <div class="card">
         <div class="kpi-sub">Failover, P2P &amp; History</div>
@@ -345,10 +345,10 @@
     </div>
 
     <details class="proof">
-      <summary>Verification Scope: 14 Dec Production Code vs. Physics-Modeled Medium</summary>
+      <summary>Verification Scope: V2 software and simulated radio behaviour</summary>
       <div class="proof-grid">
         <div>
-          <strong>100% Real 14 Dec Code Running Live</strong>
+          <strong>V2 dashboard running locally</strong>
           <ul>
             <li><code>admission.py</code> &amp; <code>main.py</code>: HMAC-SHA256 challenge/proof/grant (`ELEC520 admission v1`), 3-strike blocking on N01/N02/N03, signed <code>T_VERIFIED_COMMAND</code>/<code>TELEMETRY</code>, and Snapshot API.</li>
             <li><code>history_store.py</code>: 10s outage window binary validation &amp; SQLite <code>store_history()</code> + authenticated <code>T_HISTORY_ACK (0xA4)</code>.</li>
@@ -432,7 +432,7 @@
   };
 
   const STORIES = {
-    1: ['Step 1 · Clean 14 Dec Hybrid Baseline (200 Rooms · HMAC-SHA256)', 'Flagship N01 (257), N02 (258), N03 (259) admit via real HMAC challenge/proof/grant alongside 197 scaled rooms; each ESP32 links to its <=5 closest neighbors.'],
+    1: ['Step 1 · Clean V2 Hybrid Baseline (200 Rooms · HMAC-SHA256)', 'Flagship N01 (257), N02 (258), N03 (259) admit via real HMAC challenge/proof/grant alongside 197 scaled rooms; each ESP32 links to its <=5 closest neighbors.'],
     2: ['Step 2 · Real 3-Strike Bad Proof & HMAC Defense', 'Fires 3 distinct invalid proofs for N02 (258) through real admission.py -> permanently blocked in registry.json + T_VERIFIED_POLICY (0xA5), plus spoof/tamper/replay drops.'],
     3: ['Step 3 · 8 Fallacies Chaos Storm (18% Loss + Attacks + 25% Reboot)', 'Sustains RF drops (#1), jitter (#2), finite UART (#3), HMAC attacks (#4), and boot-counter increment re-admission (#5).'],
     4: ['Step 4 · LoRa 433.92 MHz Fallback Bottleneck (68 ms · 8s Guard)', 'Models lora_link.cpp (433.92 MHz SF7 + 8,000 ms TX guard), driving contention and latency far above ESP-NOW LMK (Fallacies #3 & #8).'],
@@ -1216,7 +1216,7 @@
   });
 
   $('#btn-wave50').addEventListener('click', () => runAction({ action: 'wave', count: 50 }, 'Manual Wave +50 Rooms', 'Admitted 50 more rooms with HMAC-SHA256 & rebuilt closest spatial P2P links.'));
-  $('#btn-cap300').addEventListener('click', () => runAction({ action: 'scale_to', target: 300, gateways: 1 }, '300 Rooms on 1 Bridge (No 255 Cap!)', 'Per-device 32-byte secrets in 14 Dec code remove the old 255-key Simple8 ceiling cleanly.'));
+  $('#btn-cap300').addEventListener('click', () => runAction({ action: 'scale_to', target: 300, gateways: 1 }, '300 Rooms on 1 Bridge (No 255 Cap!)', 'Per-device 32-byte secrets in V2 code remove the old 255-key Simple8 ceiling cleanly.'));
   $('#btn-shard500').addEventListener('click', () => runAction({ action: 'scale_to', target: 500, gateways: 4 }, '4×Bridge Sharding (500 Rooms)', 'Distributed 500 rooms across Wing G01..G04 with inter-wing P2P bridges.'));
   $('#btn-shard1000').addEventListener('click', () => runShowcaseStep(5));
   $('#btn-toggle-h01').addEventListener('click', () => runAction({ action: 'toggle_h01' }, 'H01 Host Outage Toggle', 'When H01 UNO Q is offline, existing rooms stay live on G01/P2P while new admissions pause.'));
