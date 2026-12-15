@@ -10,6 +10,7 @@ const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 export const fmt = value => Number.isFinite(value) ? number.format(value) : '—';
 export const time = date => date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const icons = {
+  packets: 'M2 12h5l3-8 4 16 3-8h5',
   brand: 'M3 11.5 12 4l9 7.5M6 10v9h12v-9M10 19v-5h4v5',
   overview: 'M3 11.5 12 4l9 7.5M6 10v9h12v-9M10 19v-5h4v5',
   rooms: 'M4 20V5h12v15M3 20h18M16 7l4 2v11M12 12h.01',

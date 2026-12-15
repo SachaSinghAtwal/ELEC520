@@ -421,6 +421,31 @@ DECODERS = {
 tx_queue = queue.Queue(maxsize=200)
 history_queue = queue.Queue(maxsize=32)
 _tx_seq = 0
+
+# Metadata only. Never retain packet bodies, credentials or admission proofs here.
+packet_stream = os.urandom(8).hex()
+packet_log = deque(maxlen=512)
+packet_id = 0
+TX_NAMES = {T_VERIFIED_POLICY: "Policy", T_VERIFIED_COMMAND: "Command",
+            T_SCAN_REQ: "Scan", T_HISTORY_ACK: "History ACK", T_ADMISSION_TX: "Admission"}
+
+
+def record_packet(kind, size, node=None, outbound=False, sequence=None):
+    global packet_id
+    with lock:
+        packet_id += 1
+        packet_log.append({"id": packet_id, "ms": int(time.monotonic() * 1000),
+                           "kind": kind, "bytes": size, "node": node,
+                           "out": outbound, "seq": sequence})
+
+
+def api_packets(since: int = 0):
+    with lock:
+        now = int(time.monotonic() * 1000)
+        # Keep a short initial history. A slow client can explicitly detect gaps.
+        cursor = since if 0 < since <= packet_id else max(0, packet_id - 80)
+        return {"stream": packet_stream, "next": packet_id, "now": now,
+                "events": [p for p in packet_log if p["id"] > cursor and now - p["ms"] < 30000]}
 _tx_seq_lock = threading.Lock()
 
 
@@ -437,7 +462,7 @@ def send_record(rtype, payload):
     if len(payload) > MAX_PAYLOAD:
         raise ValueError("payload too large")
     try:
-        tx_queue.put_nowait(frame_envelope(rtype, payload).hex())
+        tx_queue.put_nowait((rtype, frame_envelope(rtype, payload).hex()))
         return True
     except queue.Full:
         link["tx_drops"] += 1
@@ -461,6 +486,7 @@ def queue_history(payload):
             return
         try:
             history_queue.put_nowait((key, body))
+            return True
         except queue.Full:
             link["history_drops"] += 1
 
@@ -490,11 +516,13 @@ def history_worker():
 def tx_worker():
     last_error_log = 0.0
     while True:
-        hex_frame = tx_queue.get()
+        rtype, hex_frame = tx_queue.get()
         try:
             for i in range(0, len(hex_frame), TX_CHUNK):
                 Bridge.call("gw_tx", hex_frame[i:i + TX_CHUNK], timeout=3)
             link["tx_frames"] += 1
+            if rtype in TX_NAMES:
+                record_packet(TX_NAMES[rtype], len(hex_frame) // 2, outbound=True)
         except Exception as exc:  # Bridge errors are not typed
             link["tx_errors"] += 1
             if time.monotonic() - last_error_log > 30:
@@ -666,7 +694,8 @@ def handle_frame(encoded):
             return
         if rtype == T_VERIFIED_HISTORY:
             try:
-                queue_history(payload)
+                if queue_history(payload):
+                    record_packet("History", len(encoded) + 1, struct.unpack_from(">H", payload)[0])
             except (ValueError, struct.error):
                 link["bad_fields"] += 1
             return
@@ -695,7 +724,14 @@ def handle_frame(encoded):
             link["unknown_type"] += 1
             return
         try:
-            handler(msg)
+            accepted = handler(msg)
+            if rtype == T_VERIFIED_TELEMETRY and accepted:
+                kind = {1: "Sensor", 2: "Room state", 3: "Heartbeat"}[msg["kind"]]
+                record_packet(kind, len(encoded) + 1, msg["node"], sequence=msg["seq"])
+            elif rtype == T_VERIFIED_STATUS:
+                record_packet("Status", len(encoded) + 1)
+            elif rtype == T_VERIFIED_RESULT and accepted:
+                record_packet("Result", len(encoded) + 1)
         except (KeyError, TypeError, ValueError) as exc:
             link["bad_fields"] += 1
             logger.warning(f"Rejected gateway record {msg.get('t')!r}: {exc}")
@@ -894,7 +930,7 @@ def h_telemetry(msg):
             }[identity],
         )
     if msg["kind"] == 3:
-        return
+        return True
     if msg["kind"] == 1:
         if identity == 259:
             temperature, humidity, soil = msg["values"]
@@ -923,6 +959,7 @@ def h_telemetry(msg):
                                               max=10000 if binary else None, value=value, state_version=version,
                                               quality="VALID" if value is not None else "INVALID",
                                               updated=node["last_seen"])
+    return True
 
 
 def h_rej(msg):
@@ -956,7 +993,7 @@ def h_result(msg):
     cmd["updated"] = time.time()
     if status == "QUEUED":
         cmd["detail"] = "handed to the radio by the gateway"
-        return
+        return True
     cmd["status"] = status
     cmd["detail"] = _text(msg, "detail", 80)
     if status in ("APPLIED", "OK"):
@@ -977,6 +1014,7 @@ def h_result(msg):
                 res["state_version"] = sv
     level = "INFO" if status in ("APPLIED", "OK") else "WARN"
     add_event(level, f"Command {cmd_id[:8]} on {cmd['resource_id']}: {status}.")
+    return True
 
 
 def h_log(msg):
@@ -1334,6 +1372,7 @@ def api_scan():
 ui.expose_api("GET", "/api/v1/health", api_health)
 ui.expose_api("GET", "/api/v1/rooms", api_rooms)
 ui.expose_api("GET", "/api/v1/snapshot", api_snapshot)
+ui.expose_api("GET", "/api/v1/packets", api_packets)
 ui.expose_api("GET", "/api/v1/resources", api_resources)
 ui.expose_api("GET", "/api/v1/resources/{resource_id}/state", api_resource_state)
 ui.expose_api("POST", "/api/v1/commands", api_post_command)

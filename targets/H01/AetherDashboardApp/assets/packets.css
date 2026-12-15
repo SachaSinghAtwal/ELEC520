@@ -1,0 +1,48 @@
+#packets { --beat: #527785; --gateway: #956820; }
+.flow-card { padding: var(--s5); margin-bottom: var(--s5); }
+.flow-controls { flex-wrap: wrap; gap: 10px; }
+.flow-controls h2 { margin-right: auto; }
+#flow-status { font-size: 13px; font-weight: 650; color: var(--muted); }
+#flow-status.live { color: var(--healthy); }
+#flow-status::before, .flow-key span::before, .flow-scroll i {
+  content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  margin-right: 7px; background: currentColor;
+}
+#flow-map {
+  margin: 16px 0; border-radius: 12px; padding: 8px; border: 1px solid var(--border);
+  background: radial-gradient(var(--border) .8px, transparent .9px) 0 0/16px 16px var(--surface);
+}
+#flow-map svg { display: block; width: 100%; max-height: 390px; overflow: hidden; }
+.flow-lines { fill: none; stroke: var(--border); stroke-width: 2; stroke-dasharray: 5 5; }
+.flow-lines .online, .flow-lines .uart { stroke: #a9b9aa; stroke-dasharray: none; }
+.flow-lines .uart { stroke-width: 3; }
+.flow-uart { text-anchor: middle; font-size: 12px; font-weight: 650; fill: var(--muted); }
+.flow-box rect { fill: var(--card); stroke: var(--border); }
+.flow-box text { fill: var(--ink); font-size: 15px; font-weight: 700; }
+.flow-box .sub { fill: var(--muted); font-size: 12px; font-weight: 500; }
+.flow-box circle { fill: var(--muted); }
+.flow-box.online circle { fill: var(--healthy); }
+.flow-box.online rect { stroke: #9db3a2; }
+.flow-box.hub.online rect { fill: var(--green-soft); }
+#flow-h.online rect { fill: var(--soft); stroke: #ce9277; }
+#flow-dots circle { stroke: var(--card); stroke-width: 1.5; }
+#flow-dots .room { fill: var(--healthy); }
+#flow-dots .beat { fill: var(--beat); }
+#flow-dots .gateway { fill: var(--gateway); }
+#flow-dots .sent { fill: var(--accent); }
+.flow-key { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; font-weight: 600; }
+.flow-key span:first-child::before, .flow-scroll .room { background: var(--healthy); }
+.flow-key span:nth-child(2)::before, .flow-scroll .beat { background: var(--beat); }
+.flow-key span:nth-child(3)::before, .flow-scroll .gateway { background: var(--gateway); }
+.flow-key span:last-child::before, .flow-scroll .sent { background: var(--accent); }
+.flow-card p { margin-top: 12px; }
+.flow-scroll { overflow-x: auto; margin-top: 14px; }
+.flow-scroll table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-scroll :is(td, th) { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+.flow-scroll th { background: var(--surface); font-size: 12px; color: var(--muted); }
+.flow-scroll :is(td,th):nth-child(n+4) { text-align: right; }
+@media (max-width: 600px) {
+  .flow-card { padding: 12px; }
+  .flow-controls h2 { width: 100%; }
+  #flow-map { padding: 2px; }
+}

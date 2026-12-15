@@ -3,12 +3,15 @@ import { state, delay, recordReadings, canWrite } from './model.js';
 import { request, readSnapshot, sendCommand, storage, getAddress, setAddress, httpAddress } from './controller.js';
 import { $, esc, icon, time, put, overview, rooms, environment, automation, network, settings } from './pages.js';
 
+import { packets, stopPackets } from './packets.js';
+
 const pages = {
   overview: ['Overview', 'A snapshot of your connected home.', overview],
   rooms: ['Rooms', 'See what each room reports and control supported devices.', rooms],
   environment: ['Environment', 'Current readings and recent sensor history.', environment],
   automation: ['Automation', 'Local rules and manual override behaviour.', automation],
   network: ['Network', 'Device visibility and communication paths.', network],
+  packets: ['Packet flow', 'Live traffic observed by the Arduino UNO Q.', packets],
   settings: ['Settings', 'Room registration, device settings and local preferences.', settings]
 };
 const shell = $('#shell');
@@ -58,6 +61,7 @@ function renderRoute(focus = false) {
   const next = Object.hasOwn(pages, route) ? route : 'overview';
   const moveFocus = focus && (page !== next || focusMenuOnRoute);
   page = next;
+  if (page !== 'packets') stopPackets();
   if (room && page === 'rooms') {
     try { state.selectedRoom = decodeURIComponent(room); }
     catch { state.selectedRoom = ''; }

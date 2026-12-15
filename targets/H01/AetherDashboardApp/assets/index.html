@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#F5F2E9">
   <title>Aether | Smart Home</title>
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="packets.css">
   <script type="module" src="dashboard.js"></script>
 </head>
 <body>
@@ -67,6 +68,35 @@
             <section class="card node-card"><div class="split"><h2>Devices</h2><button type="button" id="scan-nodes">Scan for nodes</button></div><div id="nodes" class="device-list"></div></section>
           </div>
           <details class="card disclosure" id="diagnostics"><summary>Advanced diagnostics</summary><div id="diagnostic-content"></div><div id="logs"></div></details>
+        </section>
+        <section id="packets" aria-labelledby="title" hidden>
+          <section class="card flow-card">
+            <div class="split flow-controls">
+              <h2>Network traffic</h2>
+              <span id="flow-status" role="status">Connecting</span>
+              <button type="button" id="flow-pause">Pause</button>
+            </div>
+            <div id="flow-map"></div>
+            <div class="flow-key">
+              <span>Room reports</span><span>Heartbeat</span><span>Gateway traffic</span><span>From UNO Q</span>
+            </div>
+            <p class="muted">One dot per observed frame. Motion is slowed for readability. H01 cannot see direct room-to-room traffic or distinguish ESP-NOW from LoRa on relayed reports.</p>
+          </section>
+          <section class="card flow-card">
+            <div class="split flow-controls">
+              <h2>Recent frames</h2>
+              <select id="flow-filter" aria-label="Filter packet type">
+                <option value="all">All traffic</option><option value="room">Room reports</option>
+                <option value="beat">Heartbeats</option><option value="gateway">Gateway traffic</option>
+                <option value="sent">From UNO Q</option>
+              </select>
+            </div>
+            <p id="flow-summary" class="muted"></p>
+            <div class="flow-scroll">
+              <table aria-label="Latest observed frames"><thead><tr><th>Time</th><th>Path</th><th>Type</th><th>Room sequence</th><th>UART bytes</th></tr></thead>
+                <tbody id="flow-rows"></tbody></table>
+            </div>
+          </section>
         </section>
         <section id="settings" aria-labelledby="title" hidden>
           <div class="settings-grid">
